@@ -1,0 +1,2349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>HYGI–FLAKE · 药理学可视化工具</title>
+<style>
+  :root{
+    --paper:#f4f2ea;
+    --paper-2:#faf8f1;
+    --ink:#151410;
+    --ink-2:#4b4841;
+    --ink-3:#8b8578;
+    --hair:rgba(21,20,16,.22);
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Helvetica Neue",Inter,"PingFang SC","Hiragino Sans GB","Noto Sans SC",sans-serif;
+    --ease:cubic-bezier(.2,.7,.2,1);
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;height:100%}
+    mask-image:radial-gradient(ellipse at 55% 45%,#000 20%,rgba(0,0,0,.35) 70%,transparent 100%);}
+  button{font-family:inherit;color:inherit}
+
+  main.main{flex:1;display:flex;min-height:0;position:relative;z-index:2}
+  .view{position:relative;flex:1;min-width:0;min-height:0}
+  canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  .bar{
+    position:relative;flex:none;height:54px;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;padding:0 22px;
+    border-bottom:1px solid var(--hair);background:linear-gradient(rgba(244,242,234,.96),rgba(244,242,234,.72));
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.18em}
+  .brand .mk{width:11px;height:11px;border:1px solid var(--ink);position:relative;flex:none}
+  .brand .mk::after{content:"";position:absolute;inset:3px;background:var(--ink)}
+  .brand .sep{opacity:.35}
+  .brand .tag{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;opacity:.55}
+  .tools{display:flex;gap:6px}
+  .tools button{font-size:9.5px;letter-spacing:.16em;padding:6px 11px;cursor:pointer;border:1px solid var(--ink);background:transparent;transition:background .16s,color .16s}
+  .tools button:hover{background:rgba(21,20,16,.07)}
+  .tools button.on{background:var(--ink);color:var(--paper-2)}
+
+  /* console */
+  .console{width:240px;flex:none;margin:22px 0 22px 22px;z-index:15;border:1px solid var(--ink);background:rgba(250,248,241,.95);align-self:flex-start}
+  .c-head{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-bottom:1px solid var(--ink);font-size:9px;letter-spacing:.2em}
+  .c-head span{font-family:var(--mono);font-size:8px;letter-spacing:.12em;opacity:.55}
+  .c-head span.warn{opacity:1;text-decoration:underline;cursor:pointer}
+  .matrix{display:flex;padding:9px 8px 5px 5px;gap:2px}
+  .ruler{width:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:30px 0 3px;font-family:var(--mono);font-size:8px;color:var(--ink-3);opacity:.55}
+  .cols{flex:1;display:flex;gap:2px}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center}
+  .col .ch{height:21px;width:100%;display:flex;align-items:center;justify-content:center;font-size:9.5px;letter-spacing:.14em;border-bottom:1px solid var(--hair)}
+  .faders{display:flex;flex-direction:column;gap:9px;padding-top:9px}
+  .fader{width:100%;height:42px;display:flex;justify-content:center;cursor:ns-resize;outline:none;touch-action:none}
+  .fader:focus-visible .track{outline:1px dashed var(--ink);outline-offset:3px}
+  .track{position:relative;width:10px;height:42px;border:1px solid var(--ink);
+    background:repeating-linear-gradient(to bottom,rgba(21,20,16,.11) 0 1px,transparent 1px 5.25px),var(--paper-2)}
+  .fill{position:absolute;left:0;right:0;bottom:0;background:rgba(21,20,16,.17)}
+  .knob{position:absolute;left:-6px;right:-6px;height:6px;background:var(--ink);transform:translateY(50%);transition:height .12s var(--ease)}
+  .fader:hover .knob{height:9px}
+
+  .rowl{display:flex;flex-direction:column;gap:9px;padding-top:30px;width:14px}
+  .rowl div{height:42px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-size:9px;letter-spacing:.18em;color:var(--ink-2)}
+
+  .explode{padding:7px 10px 8px;border-top:1px solid var(--hair)}
+  .ex-top{display:flex;justify-content:space-between;font-size:8.5px;letter-spacing:.14em;color:var(--ink-2);margin-bottom:4px}
+  .ex-top b{font-family:var(--mono);font-weight:400;font-size:8px;opacity:.7}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;background:transparent;cursor:ew-resize;outline:none}
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(21,20,16,.32)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:15px;margin-top:-6.5px;background:var(--ink);border-radius:0}
+  input[type=range]::-moz-range-track{height:2px;background:rgba(21,20,16,.32)}
+  input[type=range]::-moz-range-thumb{width:9px;height:15px;background:var(--ink);border:0;border-radius:0}
+
+  .meters{padding:7px 10px 5px;border-top:1px solid var(--hair)}
+  .m{display:flex;align-items:center;gap:8px;font-size:8.5px;letter-spacing:.1em;color:var(--ink-2);padding:3px 0}
+  .m span{width:48px}
+  .m i{flex:1;height:4px;border:1px solid rgba(21,20,16,.4);position:relative;display:block}
+  .m i u{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink);transition:width .2s var(--ease)}
+  .m b{font-family:var(--mono);font-size:8px;font-weight:400;width:28px;text-align:right;color:var(--ink)}
+  .c-foot{display:flex;align-items:center;gap:7px;padding:8px 10px;border-top:1px solid var(--hair);font-size:8.5px;letter-spacing:.1em;color:var(--ink-2);min-height:32px}
+  .c-foot .dot{width:4px;height:4px;background:var(--ink);border-radius:50%;flex:none;animation:blink 2.4s steps(1) infinite}
+  @keyframes blink{0%,62%{opacity:1}63%,100%{opacity:.12}}
+
+  /* title */
+  .title{position:fixed;left:26px;bottom:22px;z-index:10;pointer-events:none}
+  .title h1{margin:0;font-size:clamp(32px,4.6vw,72px);line-height:.9;font-weight:500;letter-spacing:-.038em}
+  .title .sub{margin:8px 0 0;font-size:clamp(13px,1.35vw,20px);font-weight:700;letter-spacing:.02em}
+  .title .meta{margin:8px 0 0;font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;opacity:.5}
+  .hint{position:absolute;right:22px;bottom:20px;z-index:10;transition:opacity .8s var(--ease);font-family:var(--mono);font-size:8px;letter-spacing:.12em;color:var(--ink-2);opacity:.6;text-align:right;line-height:1.9}
+
+  /* markers tooltip */
+  .audit{
+    position:fixed;right:26px;bottom:26px;width:340px;z-index:40;
+    border:1px solid var(--ink);background:rgba(250,248,241,.97);
+    display:none;
+  }
+  .audit.on{display:block}
+  .audit .ah{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-bottom:1px solid var(--ink);font-size:9.5px;letter-spacing:.18em}
+  .audit .ah button{border:0;background:none;cursor:pointer;font-size:14px;line-height:1;opacity:.6}
+  .audit .tabs{display:flex;gap:4px;margin-left:auto;margin-right:8px}
+  .audit .tabs button{font-family:var(--sans);font-size:8.5px;letter-spacing:.1em;padding:2px 7px;border:1px solid var(--ink);background:transparent;cursor:pointer;color:var(--ink-2)}
+  .audit .tabs button.on{background:var(--ink);color:var(--paper-2)}
+  .audit .ab{padding:8px 10px;font-size:9px;letter-spacing:.06em;color:var(--ink-2);line-height:1.9;max-height:260px;overflow:auto}
+  .audit .sum{color:var(--ink);font-family:var(--mono);font-size:9px;letter-spacing:.04em;margin-bottom:6px}
+  .audit .ok{color:var(--ink)}
+  .audit .row{display:flex;gap:8px;cursor:pointer;padding:2.5px 0;align-items:baseline}
+  .audit .sub{padding:0 0 2px 66px;opacity:.6;cursor:pointer;font-family:var(--mono);font-size:8.5px}
+  .audit .sub:hover{opacity:1}
+  .audit .row:hover{background:rgba(21,20,16,.07)}
+  .audit .row b{font-family:var(--sans);font-weight:400;opacity:.75;flex:0 0 64px;white-space:nowrap;letter-spacing:.06em}
+  .audit .row i{font-style:normal;font-family:var(--mono);opacity:.55;margin-left:auto;padding-left:8px}
+
+  .mcard{position:fixed;z-index:35;width:212px;border:1px solid var(--ink);background:rgba(250,248,241,.98);
+    display:none;box-shadow:0 2px 0 rgba(21,20,16,.06)}
+  .mcard.on{display:block}
+  .mcard .mh{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--ink);font-size:10px;letter-spacing:.1em}
+  .mcard .mh b{font-family:var(--mono);font-size:8.5px;font-weight:400;opacity:.55}
+  .mcard .mh span{flex:1}
+  .mcard .mh button{border:0;background:none;cursor:pointer;font-size:13px;line-height:1;opacity:.55}
+  .mcard .mb{padding:7px 8px 8px}
+  .mcard .mrow{display:flex;justify-content:space-between;font-size:8.5px;letter-spacing:.08em;color:var(--ink-2);padding:2px 0}
+  .mcard .mrow i{font-style:normal;color:var(--ink)}
+  .mcard .mbar{height:4px;border:1px solid rgba(21,20,16,.35);margin:6px 0 7px;position:relative}
+  .mcard .mbar u{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+  .mcard .mnote{font-size:8.5px;line-height:1.7;letter-spacing:.06em;color:var(--ink-2)}
+
+  .legend{
+    position:fixed;left:22px;top:516px;width:240px;z-index:15;
+    border:1px solid var(--ink);background:rgba(250,248,241,.95);
+  }
+  .legend .lh{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--ink);font-size:9px;letter-spacing:.2em;cursor:pointer;user-select:none}
+  .legend .lh em{font-style:normal;font-family:var(--mono);font-size:8px;opacity:.5;margin-left:auto;margin-right:6px}
+  .legend.collapsed ul{display:none}
+  .legend.collapsed .lh{border-bottom:1px solid var(--ink)}
+  .legend:not(.collapsed) .lh{border-bottom:1px solid var(--hair)}
+  .legend .lh span{font-family:var(--mono);font-size:8px;opacity:.55}
+  .legend ul{list-style:none;margin:0;padding:4px 0}
+  .legend li{display:flex;gap:7px;align-items:center;padding:3px 10px;font-size:9px;letter-spacing:.08em;cursor:pointer;color:var(--ink-2)}
+  .legend li:hover{background:rgba(21,20,16,.07);color:var(--ink)}
+  .legend li b{font-family:var(--mono);font-size:8px;font-weight:400;opacity:.55;width:15px}
+
+  .cards{position:fixed;right:20px;top:78px;z-index:15;display:flex;flex-direction:column;gap:9px}
+  .card{border:1px solid var(--ink);background:rgba(250,248,241,.96);width:158px}
+  .card .ch{display:flex;align-items:baseline;gap:5px;padding:5px 7px;font-size:8.5px;letter-spacing:.1em;cursor:pointer;user-select:none}
+  .card .ch span{flex:1;white-space:nowrap}
+  .card .ch i{flex:none}
+  .card .ch b{flex:none;font-family:var(--mono);font-size:8.5px;font-weight:400}
+  .card:hover .ch{background:rgba(21,20,16,.05)}
+  .card .cv{display:none;border-top:1px solid var(--hair)}
+  .card.open .cv{display:block}
+  .card.open .ch{border-bottom:1px solid var(--hair)}
+  .card .ch b{font-family:var(--mono);font-size:8px;font-weight:400}
+  .card svg{display:block;width:100%;height:auto}
+  .card .rc{transition:fill .2s,opacity .2s}
+  .card.hl{outline:1px solid var(--ink);outline-offset:2px}
+
+  .tip{
+    position:fixed;z-index:30;pointer-events:none;transform:translate(12px,12px);
+    background:var(--ink);color:var(--paper-2);padding:4px 8px 5px;font-size:9px;letter-spacing:.1em;
+    opacity:0;transition:opacity .12s;
+  }
+  .tip.on{opacity:1}
+  .tip b{display:block;font-family:var(--mono);font-size:8px;opacity:.6;font-weight:400;letter-spacing:.12em;margin-bottom:1px}
+
+  .ctxlost{position:fixed;inset:0;z-index:80;display:none;place-items:center;background:rgba(244,242,234,.96);text-align:center;font-size:12px;letter-spacing:.1em;line-height:2.2}
+  .ctxlost.on{display:grid}
+  .ctxlost button{margin-top:10px;font-size:10px;letter-spacing:.16em;padding:7px 16px;border:1px solid var(--ink);background:transparent;cursor:pointer}
+  .ctxlost button:hover{background:var(--ink);color:var(--paper-2)}
+  .hint.fade{opacity:0;pointer-events:none}
+  .tools .divider{width:1px;height:16px;background:rgba(21,20,16,.22);margin:0 5px;align-self:center}
+  .tools button.ghost{border-color:rgba(21,20,16,.32);color:var(--ink-2)}
+  .fallback{position:fixed;inset:0;display:none;place-items:center;background:var(--paper);z-index:50;text-align:center;font-size:12px;letter-spacing:.1em;line-height:2}
+
+  /* 部件详情卡（顶层规则，勿放进断点） */
+  .mcard{position:fixed;z-index:35;width:212px;border:1px solid var(--ink);background:rgba(250,248,241,.98);
+    display:none;box-shadow:0 2px 0 rgba(21,20,16,.06)}
+  .mcard.on{display:block}
+  .mcard .mh{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--ink);font-size:10px;letter-spacing:.1em}
+  .mcard .mh b{font-family:var(--mono);font-size:8.5px;font-weight:400;opacity:.55}
+  .mcard .mh span{flex:1}
+  .mcard .mh button{border:0;background:none;cursor:pointer;font-size:13px;line-height:1;opacity:.55}
+  .mcard .mb{padding:7px 8px 8px}
+  .mcard .mrow{display:flex;justify-content:space-between;font-size:8.5px;letter-spacing:.08em;color:var(--ink-2);padding:2px 0}
+  .mcard .mrow i{font-style:normal;color:var(--ink)}
+  .mcard .mbar{height:4px;border:1px solid rgba(21,20,16,.35);margin:6px 0 7px;position:relative}
+  .mcard .mbar u{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+  .mcard .mnote{font-size:8.5px;line-height:1.7;letter-spacing:.06em;color:var(--ink-2)}
+
+  @media (max-width:1200px){
+    .legend{display:none}
+    .ruler{display:none}
+    .cards{transform:scale(.9);transform-origin:top right}
+    .console{width:222px}
+  }
+  @media (max-width:900px){
+    main.main{flex-direction:column}
+    .console{position:static;width:auto;margin:8px 8px 0;max-height:38vh;overflow:auto;align-self:stretch}
+    .console .matrix{max-width:300px;margin:0 auto}
+    .view{flex:1;min-height:48vh}
+    .cards{display:none}
+    .legend{display:none}
+    .title{position:absolute;left:14px;bottom:12px}
+    .title h1{font-size:32px}
+    .title .meta,.hint{display:none}
+    .audit{width:min(340px,calc(100vw - 24px))}
+  }
+  @media (max-width:640px){
+    .bar{padding:0 10px}
+    .brand{gap:6px;font-size:9.5px;white-space:nowrap}
+    .brand .sub-t,.brand .tag,.brand .sep{display:none}
+    .tools button{padding:5px 7px;font-size:8.5px;letter-spacing:.08em}
+    .title h1{font-size:22px;white-space:nowrap}
+    .title .sub{font-size:10.5px;margin-top:4px}
+    .console .matrix{max-width:270px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+
+
+<div class="bar">
+  <div class="brand">
+    <span class="mk"></span><span>HYGI–FLAKE</span><span class="sep">/</span>
+    <span>药理学可视化工具</span><span class="tag">等轴测三维</span>
+  </div>
+  <div class="tools">
+    <button data-act="iso" class="on">等轴测</button>
+    <button data-act="front">正视</button>
+    <button data-act="top">俯视</button>
+    <span class="divider"></span>
+    <button data-act="spin" class="ghost">自转</button>
+    <button data-act="audit" class="ghost">自检</button>
+  </div>
+</div>
+
+<main class="main">
+  <aside class="console">
+    <div class="c-head"><b>状态台</b><span id="topo">LIVE</span></div>
+    <div class="matrix">
+      <div class="ruler"><span>9</span><span>6</span><span>3</span><span>0</span></div>
+      <div class="cols" id="cols"></div>
+      <div class="rowl" id="rowl"></div>
+    </div>
+    <div class="explode">
+      <div class="ex-top"><span>层间分离</span><b id="exVal">0.00</b></div>
+      <input id="explode" type="range" min="0" max="100" value="0" aria-label="层间分离">
+    </div>
+    <div class="meters">
+      <div class="m"><span>生理基线</span><i><u id="bar-phys"></u></i><b id="v-phys">—</b></div>
+      <div class="m"><span>病理负荷</span><i><u id="bar-path"></u></i><b id="v-path">—</b></div>
+      <div class="m"><span>药理覆盖</span><i><u id="bar-pharm"></u></i><b id="v-pharm">—</b></div>
+    </div>
+    <div class="c-foot"><span class="dot"></span><span id="stateText">初始化…</span></div>
+  </aside>
+
+  <section class="view" id="view">
+    <canvas id="gl"></canvas>
+    <div class="title">
+      <h1>HYGI–FLAKE</h1>
+      <p class="sub">药理学可视化工具</p>
+      <p class="meta">等轴测 / 分子·细胞·组织·器官 / 三轴状态台</p>
+    </div>
+    <div class="hint">拖动旋转 · 滚轮缩放<br>悬停标记看名称 · 点击看部件详情</div>
+  </section>
+</main>
+
+<div class="audit" id="audit">
+  <div class="ah">自检<span class="tabs"><button data-m="topo" class="on">连通</button><button data-m="all">全面</button></span><button id="auditClose">×</button></div>
+  <div class="ab" id="auditBody"></div>
+</div>
+
+<div class="legend" id="legend">
+  <div class="lh" id="legendHead">部件索引<em id="legendCaret">▸</em><span>10</span></div>
+  <ul id="legendList"></ul>
+</div>
+
+<div class="cards" id="cards"></div>
+
+<div class="mcard" id="mcard">
+  <div class="mh"><b id="mcNo">01</b><span id="mcName">部件</span><button id="mcClose">×</button></div>
+  <div class="mb">
+    <div class="mrow"><span>尺度</span><i id="mcScale">—</i></div>
+    <div class="mrow"><span>相关轴</span><i id="mcAxis">—</i></div>
+    <div class="mrow" style="margin-top:4px"><span>当前值</span><i id="mcVal" style="font-family:var(--mono)">—</i></div>
+    <div class="mbar"><u id="mcBar"></u></div>
+    <div class="mnote" id="mcNote"></div>
+  </div>
+</div>
+
+<div class="tip" id="tip"><b id="tipK">01</b><span id="tipV">部件</span></div>
+<div class="ctxlost" id="ctxlost">
+  <div>渲染上下文已丢失<br><span style="font-family:var(--mono);font-size:9px;opacity:.6">WEBGL CONTEXT LOST</span></div>
+  <button id="ctxReload">重新加载</button>
+</div>
+
+<div class="fallback" id="fallback">three.js 未加载<br>请确保 vendor/ 目录与页面在同一文件夹</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script>
+(function(){
+  'use strict';
+  window.addEventListener('error',function(e){document.title='ERR: '+e.message+' @'+e.lineno;});
+  if(typeof THREE==='undefined'){ document.getElementById('fallback').style.display='grid'; return; }
+
+  /* ================= 基础 ================= */
+  const PAPER=0xf4f2ea, INK=0x1b1a16;
+  const canvas=document.getElementById('gl');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0xf4f2ea,1);
+  if(renderer.outputEncoding!==undefined) renderer.outputEncoding=THREE.sRGBEncoding;
+
+  const scene=new THREE.Scene();
+  
+  
+
+  const VIEW=22;
+  const viewEl=document.getElementById('view');
+  let aspect=viewEl.clientWidth/Math.max(1,viewEl.clientHeight);
+  const camera=new THREE.OrthographicCamera(-VIEW*aspect/2,VIEW*aspect/2,VIEW/2,-VIEW/2,1,400);
+  const TARGET=new THREE.Vector3(12,3.4,9.2);
+  camera.position.set(12+24,3.4+20,9.2+27);
+  camera.lookAt(TARGET);
+  scene.add(camera);
+
+  /* 灯光：无投影，靠 Lambert 明暗，接近技术插图 */
+  scene.add(new THREE.HemisphereLight(0xffffff,0xd8d2c2,0.55));
+  const key=new THREE.DirectionalLight(0xffffff,1.05); key.position.set(18,26,16); scene.add(key);
+  key.castShadow=true;
+  key.shadow.mapSize.set(1024,1024);
+  key.shadow.camera.left=-40; key.shadow.camera.right=40;
+  key.shadow.camera.top=40; key.shadow.camera.bottom=-40;
+  key.shadow.camera.near=0.5; key.shadow.camera.far=120;
+  key.shadow.bias=-0.0006;
+  key.shadow.normalBias=0.02;
+  key.shadow.camera.updateProjectionMatrix();
+  key.target.position.set(10,2,8);
+  scene.add(key.target);
+  
+  const fill=new THREE.DirectionalLight(0xffffff,0.15); fill.position.set(-30,26,-18); scene.add(fill);
+
+  /* ================= 材质与工具 ================= */
+  const lineMat=new THREE.LineBasicMaterial({color:INK,transparent:true,opacity:1.0});
+  const lineMatSoft=new THREE.LineBasicMaterial({color:INK,transparent:true,opacity:0.42});
+
+  function ribTexture(){
+    const c=document.createElement('canvas'); c.width=64; c.height=64;
+    const x=c.getContext('2d');
+    x.fillStyle='#dcd5c3'; x.fillRect(0,0,64,64);
+    for(let i=0;i<64;i+=9){
+      x.strokeStyle=(i%18===0)?'rgba(21,20,16,.75)':'rgba(21,20,16,.42)';
+      x.lineWidth=1;
+      x.beginPath(); x.moveTo(i+.5,0); x.lineTo(i+.5,64); x.stroke();
+    }
+    const t=new THREE.CanvasTexture(c);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(1,1);
+    if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding;
+    return t;
+  }
+  const RIB=ribTexture();
+
+  function shellTexture(){
+    const c=document.createElement('canvas'); c.width=128; c.height=8;
+    const x=c.getContext('2d');
+    x.fillStyle='#f2eee1'; x.fillRect(0,0,128,8);
+    for(let i=0;i<128;i+=4){
+      x.strokeStyle=(i%16===0)?'rgba(21,20,16,.5)':'rgba(21,20,16,.22)';
+      x.lineWidth=1; x.beginPath(); x.moveTo(i+.5,0); x.lineTo(i+.5,8); x.stroke();
+    }
+    const t=new THREE.CanvasTexture(c);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(7,1);
+    if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding;
+    return t;
+  }
+  const SHELL=new THREE.MeshLambertMaterial({color:0xffffff,map:shellTexture()});
+  const M={
+    slab:new THREE.MeshLambertMaterial({color:0xfbf9f2,transparent:true,opacity:0.93,depthWrite:false}),
+    side:new THREE.MeshLambertMaterial({color:0xffffff,map:RIB}),
+    sideHard:new THREE.MeshLambertMaterial({color:0xf2eee2,map:RIB}),
+    base:new THREE.MeshLambertMaterial({color:0xf7f4ea,transparent:true,opacity:0.96,depthWrite:false}),
+    deck:new THREE.MeshLambertMaterial({color:0xf7f4ec,transparent:true,opacity:0.9,depthWrite:false}),
+    part:new THREE.MeshLambertMaterial({color:0xf1ede2}),
+    dark:new THREE.MeshLambertMaterial({color:0xe2ddce}),
+    metal:new THREE.MeshLambertMaterial({color:0xfbf9f2}),
+    liquid:new THREE.MeshLambertMaterial({color:0xcfc7b2,transparent:true,opacity:0.85}),
+    steel:new THREE.MeshLambertMaterial({color:0xf7f4ea}),
+    rod:new THREE.MeshLambertMaterial({color:0x9c9482})
+  };
+
+  const world=new THREE.Group(); scene.add(world);
+
+  function edges(geo,mat){
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,22), mat||lineMat);
+    e.renderOrder=2;
+    return e;
+  }
+
+  function roundedShape(w,d,r){
+    const s=new THREE.Shape();
+    const x=-w/2,y=-d/2;
+    r=Math.min(r,w/2,d/2);
+    s.moveTo(x+r,y);
+    s.lineTo(x+w-r,y); s.quadraticCurveTo(x+w,y,x+w,y+r);
+    s.lineTo(x+w,y+d-r); s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);
+    s.lineTo(x+r,y+d); s.quadraticCurveTo(x,y+d,x,y+d-r);
+    s.lineTo(x,y+r); s.quadraticCurveTo(x,y,x+r,y);
+    return s;
+  }
+
+  function slabGeo(shape,h){
+    const g=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:8});
+    g.rotateX(-Math.PI/2);
+    return g;
+  }
+  function slab(w,d,h,r,mat){
+    const g=slabGeo(roundedShape(w,d,r),h);
+    const m=new THREE.Mesh(g,[mat||M.slab,M.side]);
+    m.add(edges(g));
+    return m;
+  }
+  function polySlab(pts,h,r,mat){
+    const shape=new THREE.Shape();
+    const n=pts.length;
+    const q=pts.map(p=>[p[0],-p[1]]);     // 挤出后 rotateX(-90) 会把 y 变成 -z，这里先取反
+    for(let i=0;i<n;i++){
+      const p0=q[(i-1+n)%n], p1=q[i], p2=q[(i+1)%n];
+      const v1=new THREE.Vector2(p0[0]-p1[0],p0[1]-p1[1]).normalize();
+      const v2=new THREE.Vector2(p2[0]-p1[0],p2[1]-p1[1]).normalize();
+      const a=[p1[0]+v1.x*r,p1[1]+v1.y*r];
+      const b=[p1[0]+v2.x*r,p1[1]+v2.y*r];
+      if(i===0) shape.moveTo(a[0],a[1]); else shape.lineTo(a[0],a[1]);
+      shape.quadraticCurveTo(p1[0],p1[1],b[0],b[1]);
+    }
+    shape.closePath();
+    const g=slabGeo(shape,h);
+    const m=new THREE.Mesh(g,[M.slab,M.side]);
+    m.add(edges(g));
+    return m;
+  }
+
+  function box(w,h,d,mat,sideMat){
+    const g=new THREE.BoxGeometry(w,h,d);
+    const top=mat||M.part;
+    const side=sideMat||M.sideHard;
+    const m=new THREE.Mesh(g,[side,side,top,top,side,side]);
+    m.add(edges(g));
+    return m;
+  }
+
+  function cyl(r,h,seg,mat){
+    const g=new THREE.CylinderGeometry(r,r,h,seg||28,1,false);
+    const m=new THREE.Mesh(g,mat||M.metal);
+    m.add(edges(g,lineMatSoft));
+    return m;
+  }
+
+  function lbar(ax,ay,az,bx,by,bz,size,t,mat){
+    const a=new THREE.Vector3(ax,ay,az), b=new THREE.Vector3(bx,by,bz);
+    const len=a.distanceTo(b);
+    const sh=new THREE.Shape();
+    sh.moveTo(0,0); sh.lineTo(size,0); sh.lineTo(size,t);
+    sh.lineTo(t,t); sh.lineTo(t,size); sh.lineTo(0,size); sh.closePath();
+    const g=new THREE.ExtrudeGeometry(sh,{depth:len,bevelEnabled:false});
+    g.translate(0,0,-len/2);
+    const m=new THREE.Mesh(g,mat||M.steel);
+    const dir=new THREE.Vector3().subVectors(b,a).normalize();
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);
+    m.position.copy(a).addScaledVector(dir,len/2);
+    m.add(edges(g));
+    return m;
+  }
+
+  function strut(ax,ay,az,bx,by,bz,r){
+    const a=new THREE.Vector3(ax,ay,az), b=new THREE.Vector3(bx,by,bz);
+    const d=new THREE.Vector3().subVectors(b,a);
+    const len=d.length();
+    const g=new THREE.CylinderGeometry(r,r,len,8,1,false);
+    const m=new THREE.Mesh(g,M.rod);
+    m.position.copy(a).addScaledVector(d,0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.clone().normalize());
+    return m;
+  }
+
+  /* 圆角折线 → 曲线，用于管路 */
+  function roundedPoints(pts,rad,seg){
+    seg=seg||5;
+    const out=[new THREE.Vector3().fromArray(pts[0])];
+    for(let i=1;i<pts.length-1;i++){
+      const p0=new THREE.Vector3().fromArray(pts[i-1]);
+      const p1=new THREE.Vector3().fromArray(pts[i]);
+      const p2=new THREE.Vector3().fromArray(pts[i+1]);
+      const v1=new THREE.Vector3().subVectors(p0,p1).normalize();
+      const v2=new THREE.Vector3().subVectors(p2,p1).normalize();
+      const d1=Math.min(rad,p0.distanceTo(p1)/2), d2=Math.min(rad,p1.distanceTo(p2)/2);
+      const a=new THREE.Vector3().copy(p1).addScaledVector(v1,d1);
+      const b=new THREE.Vector3().copy(p1).addScaledVector(v2,d2);
+      out.push(a);
+      for(let k=1;k<=seg;k++){
+        const t=k/seg, m=1-t;
+        out.push(new THREE.Vector3(
+          m*m*a.x+2*m*t*p1.x+t*t*b.x,
+          m*m*a.y+2*m*t*p1.y+t*t*b.y,
+          m*m*a.z+2*m*t*p1.z+t*t*b.z
+        ));
+      }
+    }
+    out.push(new THREE.Vector3().fromArray(pts[pts.length-1]));
+    return out;
+  }
+
+  const PIPES=[];
+  const LIQUIDS=[];
+  function pipe(pts,radius){
+    const curve=new THREE.CatmullRomCurve3(roundedPoints(pts,1.1,6),false,'catmullrom',0.02);
+    const g=new THREE.TubeGeometry(curve,180,radius,12,false);
+
+    const group=new THREE.Group();
+    const hull=new THREE.Mesh(new THREE.TubeGeometry(curve,180,radius*1.14,12,false),
+      new THREE.MeshBasicMaterial({color:0x6d6656,side:THREE.BackSide}));
+    const body=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0x2b2823}));
+    group.add(hull); group.add(body);
+
+    /* 流动光点 */
+    const pellets=[];
+    for(let i=0;i<3;i++){
+      const sp=new THREE.Mesh(new THREE.SphereGeometry(radius*0.62,10,8),
+        new THREE.MeshBasicMaterial({color:0xfbf8ef}));
+      group.add(sp); pellets.push(sp);
+    }
+    PIPES.push({curve:curve,pellets:pellets,rad:radius});
+
+    /* 端头法兰 */
+    [pts[0],pts[pts.length-1]].forEach(p0=>{
+      const fl=new THREE.Mesh(new THREE.CylinderGeometry(radius*1.55,radius*1.55,radius*0.9,14),
+        new THREE.MeshLambertMaterial({color:0xcfc8b4}));
+      fl.position.set(p0[0],p0[1],p0[2]);
+      group.add(fl);
+    });
+    return group;
+  }
+
+  /* 网格地面 */
+  function buildGround(){
+    const g1=new THREE.GridHelper(240,120,0x2a2721,0x2a2721);
+    g1.material.transparent=true; g1.material.opacity=.16;
+    g1.position.y=-10.4;
+    scene.add(g1);
+
+    const g2=new THREE.GridHelper(240,12,0x2a2721,0x2a2721);
+    g2.material.transparent=true; g2.material.opacity=.20;
+    g2.position.y=-10.38;
+    scene.add(g2);
+  }
+
+  /* ================= 装置 ================= */
+  const upper=new THREE.Group();   // 会随“层间分离”升起
+  world.add(upper);
+  const flakesG=new THREE.Group();
+  const markers=[];
+
+  let hatchOverlay=[], tanks=[], pipes=[];
+
+  function flange(g,x,y,z,r,axis){
+    const d=axis==='x'?[0,0,Math.PI/2]:axis==='z'?[Math.PI/2,0,0]:[0,0,0];
+    const f=new THREE.Mesh(new THREE.CylinderGeometry(r,r,r*0.34,18),M.dark);
+    f.rotation.set(d[0],d[1],d[2]); f.position.set(x,y,z); g.add(f);
+    const b=new THREE.Mesh(new THREE.CylinderGeometry(r*0.72,r*0.72,r*0.5,18),M.metal);
+    b.rotation.set(d[0],d[1],d[2]); b.position.set(x,y,z); g.add(b);
+  }
+
+  function nozzle(g,x,y,z,len,axis,r){
+    r=r||0.11;
+    const d=axis==='x'?[0,0,Math.PI/2]:axis==='z'?[Math.PI/2,0,0]:[0,0,0];
+    const n=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,12),M.metal);
+    n.rotation.set(d[0],d[1],d[2]);
+    n.position.set(x,y,z); g.add(n);
+    const off=axis==='x'?[len/2,0,0]:axis==='z'?[0,0,len/2]:[0,len/2,0];
+    flange(g,x+off[0],y+off[1],z+off[2],r*1.9,axis);
+  }
+
+  function pipeFlanges(curve,radius,count){
+    const out=new THREE.Group();
+    const up=new THREE.Vector3(0,1,0);
+    for(let i=1;i<count;i++){
+      const t=i/count;
+      const pos=curve.getPointAt(t);
+      const tan=curve.getTangentAt(t).normalize();
+      const f=new THREE.Mesh(new THREE.CylinderGeometry(radius*1.22,radius*1.22,radius*0.4,14),new THREE.MeshLambertMaterial({color:0xa9a290}));
+      f.quaternion.setFromUnitVectors(up,tan);
+      f.position.copy(pos);
+      out.add(f);
+    }
+    return out;
+  }
+
+  function valve(g,x,y,z,axis,size){
+    size=size||1;
+    const body=new THREE.Mesh(new THREE.BoxGeometry(.26*size,.3*size,.26*size),M.part);
+    body.position.set(x,y,z); g.add(body);
+    [-1,1].forEach(k=>{
+      const f=new THREE.Mesh(new THREE.CylinderGeometry(.20*size,.20*size,.05*size,12),M.dark);
+      f.rotation.z=Math.PI/2;
+      f.position.set(x+k*.30*size,y,z); g.add(f);
+    });
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.035*size,.035*size,.3*size,8),M.dark);
+    stem.position.set(x,y+.26*size,z); g.add(stem);
+    const wheel=new THREE.Mesh(new THREE.TorusGeometry(.13*size,.022*size,6,18),M.dark);
+    wheel.rotation.x=Math.PI/2; wheel.position.set(x,y+.44*size,z); g.add(wheel);
+  }
+
+  function pipeRack(g,x0,x1,y,z,pipeYs,base){
+    base=base===undefined?2.30:base;
+    /* 立柱 + 横梁 + 管卡 */
+    for(let x=x0;x<=x1;x+=3.2){
+      const post=new THREE.Mesh(new THREE.BoxGeometry(.12,y-base,.12),M.steel);
+      post.position.set(x,(y+base)/2,z); g.add(post);
+      const beam=new THREE.Mesh(new THREE.BoxGeometry(.12,.1,1.5),M.steel);
+      beam.position.set(x,y-.06,z); g.add(beam);
+      pipeYs.forEach((py,i)=>{
+        const clamp=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.2,10),M.dark);
+        clamp.position.set(x,py-.12,z-0.5+i*0.5); g.add(clamp);
+      });
+    }
+  }
+
+  function vessel(g,cx,cz,r,h,opt){
+    opt=opt||{};
+    const y0=1.85;                          // 台面
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,36,1,false),SHELL);
+    body.position.set(cx,y0+h/2,cz); g.add(body);
+
+    /* 裙座 */
+    const skirt=new THREE.Mesh(new THREE.CylinderGeometry(r*1.06,r*1.1,.3,32),M.dark);
+    skirt.position.set(cx,y0+.15,cz); g.add(skirt);
+
+    /* 加强圈 */
+    [0.28,0.55,0.8].forEach(f=>{
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(r*1.02,r*1.02,.055,36),M.dark);
+      band.position.set(cx,y0+h*f,cz); g.add(band);
+    });
+
+    /* 椭圆封头（压扁的半球） */
+    const head=new THREE.Mesh(new THREE.SphereGeometry(r,32,14,0,Math.PI*2,0,Math.PI/2),M.metal);
+    head.scale.y=.38; head.position.set(cx,y0+h,cz); g.add(head);
+    const headL=new THREE.Mesh(new THREE.CylinderGeometry(r*1.01,r*1.01,.05,36),M.dark);
+    headL.position.set(cx,y0+h-.02,cz); g.add(headL);
+
+    /* 人孔 */
+    const mw=new THREE.Mesh(new THREE.CylinderGeometry(r*.3,r*.3,.14,18),M.metal);
+    mw.position.set(cx,y0+h+r*.28,cz); g.add(mw);
+    const mwRing=new THREE.Mesh(new THREE.TorusGeometry(r*.3,.035,8,20),M.dark);
+    mwRing.rotation.x=Math.PI/2; mwRing.position.set(cx,y0+h+r*.34,cz); g.add(mwRing);
+
+    /* 顶部接管 */
+    const nTop=opt.nozzles||2;
+    for(let i=0;i<nTop;i++){
+      const a=i/nTop*Math.PI*2+0.6;
+      const nx=cx+Math.cos(a)*r*.62, nz=cz+Math.sin(a)*r*.62;
+      const base=y0+h;
+      const n=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.5,12),M.metal);
+      n.position.set(nx,base+.25,nz); g.add(n);
+      flange(g,nx,base+.5,nz,.17,'y');
+    }
+
+    /* 液位（随生理轴变化） */
+    const liq=new THREE.Mesh(new THREE.CylinderGeometry(r*.94,r*.94,h*.8,28),M.liquid);
+    const liqBase=y0+.05;
+    liq.position.set(cx,liqBase+h*.4,cz);
+    g.add(liq);
+    LIQUIDS.push({mesh:liq,base:liqBase,h:h*.8});
+
+    /* 侧向接管 */
+    nozzle(g,cx+r,1.85+h*.42,cz,.4,'x');
+    nozzle(g,cx-r,1.85+h*.62,cz,.36,'x');
+
+    /* 液位计 */
+    if(opt.gauge){
+      const gx=cx+r+.12;
+      const tube=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,h*.62,10),M.metal);
+      tube.position.set(gx,1.85+h*.55,cz); g.add(tube);
+      [0.28,0.82].forEach(f=>{
+        const br=new THREE.Mesh(new THREE.BoxGeometry(.16,.05,.16),M.dark);
+        br.position.set(cx+r*.98,1.85+h*f,cz); g.add(br);
+      });
+    }
+
+    /* 低平台操作箱 */
+    (function(){
+      const py=3.35;
+      const boxOp=new THREE.Mesh(new THREE.BoxGeometry(.36,.5,.2),M.metal);
+      boxOp.position.set(cx+r+.02,py+.5,cz+.6); g.add(boxOp);
+      const scr=new THREE.Mesh(new THREE.BoxGeometry(.26,.16,.03),M.dark);
+      scr.position.set(cx+r+.14,py+.62,cz+.6); g.add(scr);
+    })();
+
+    /* 罐侧爬梯 */
+    if(opt.ladder){
+      const lx=cx-r*.35, lz=cz-r-.18;
+      [-.16,.16].forEach(dx=>{
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(.04,h*.9,.04),M.steel);
+        rail.position.set(lx+dx,1.85+h*.45,lz); g.add(rail);
+      });
+      for(let i=0;i<9;i++){
+        const rung=new THREE.Mesh(new THREE.BoxGeometry(.36,.03,.03),M.steel);
+        rung.position.set(lx,1.85+.4+i*(h*.8/9),lz); g.add(rung);
+      }
+    }
+  }
+
+  function reactor(g,cx,cz,w,h,d){
+    const y0=1.85;
+    const body=box(w,h,d,M.part,M.part);
+    body.position.set(cx,y0+h/2,cz); g.add(body);
+
+    /* 夹套 */
+    const jk=box(w+.1,h*.5,d+.1,M.part,M.sideHard);
+    jk.position.set(cx,y0+h*.44,cz); g.add(jk);
+    const jkTop=box(w+.14,.06,d+.14,M.metal,M.steel);
+    jkTop.position.set(cx,y0+h*.44+h*.25,cz); g.add(jkTop);
+    const jkBtm=box(w+.14,.06,d+.14,M.metal,M.steel);
+    jkBtm.position.set(cx,y0+h*.44-h*.25,cz); g.add(jkBtm);
+
+    /* 顶部法兰盖 */
+    const lid=box(w+.12,.1,d+.12,M.metal,M.steel);
+    lid.position.set(cx,y0+h+.05,cz); g.add(lid);
+
+    /* 搅拌电机 */
+    const mot=new THREE.Mesh(new THREE.CylinderGeometry(.26,.26,.55,20),M.metal);
+    mot.position.set(cx,y0+h+.38,cz); g.add(mot);
+    const motBox=box(.46,.3,.46,M.part,M.steel);
+    motBox.position.set(cx,y0+h+.8,cz); g.add(motBox);
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,h+.42,10),M.dark);
+    shaft.position.set(cx,y0+h/2+.12,cz); g.add(shaft);
+    const coup=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.16,12),M.metal);
+    coup.position.set(cx,y0+h+.28,cz); g.add(coup);
+
+    /* 顶部接管 */
+    [[-.9,.6],[.7,.75],[.95,-.55]].forEach(o=>{
+      const n=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.55,12),M.metal);
+      n.position.set(cx+o[0],y0+h+.28,cz+o[1]); g.add(n);
+      flange(g,cx+o[0],y0+h+.55,cz+o[1],.2,'y');
+    });
+
+    /* 侧人孔：接管 → 法兰 → 螺栓 */
+    const faceZ=cz+d/2, my=y0+h*.55;
+    const neck=new THREE.Mesh(new THREE.CylinderGeometry(.28,.30,.22,20),M.metal);
+    neck.rotation.x=Math.PI/2;
+    neck.position.set(cx-.5,my,faceZ+.02); g.add(neck);       /* 后端埋进壳体 */
+    const mfl=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.07,22),M.metal);
+    mfl.rotation.x=Math.PI/2;
+    mfl.position.set(cx-.5,my,faceZ+.16); g.add(mfl);
+    for(let i=0;i<8;i++){
+      const a=i/8*Math.PI*2;
+      const bo=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,.05,6),M.dark);
+      bo.rotation.x=Math.PI/2;
+      bo.position.set(cx-.5+Math.cos(a)*.30, my+Math.sin(a)*.30, faceZ+.21);
+      g.add(bo);
+    }
+
+    /* 支腿 */
+    [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(o=>{
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.24,.16),M.steel);
+      leg.position.set(cx+o[0]*(w/2-.25),y0-.12,cz+o[1]*(d/2-.25)); g.add(leg);
+    });
+  }
+
+  function exchanger(g,cx,cz){
+    const y0=1.85;
+    const shell=new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,2.6,28),SHELL);
+    shell.rotation.z=Math.PI/2; shell.position.set(cx,y0+.95,cz); g.add(shell);
+
+    /* 端盖 */
+    [-1,1].forEach(s=>{
+      const cap=new THREE.Mesh(new THREE.CylinderGeometry(.66,.66,.16,26),M.metal);
+      cap.rotation.z=Math.PI/2; cap.position.set(cx+s*1.34,y0+.95,cz); g.add(cap);
+      flange(g,cx+s*1.44,y0+.95,cz,.24,'x');
+    });
+
+    /* 鞍座 */
+    [-.8,.8].forEach(dx=>{
+      const sad=box(.3,.5,.9,M.part,M.sideHard);
+      sad.position.set(cx+dx,y0+.25,cz); g.add(sad);
+    });
+
+    /* 接管 */
+    nozzle(g,cx-.6,y0+1.55,cz,.3,'y');
+    nozzle(g,cx+.6,y0+1.55,cz,.3,'y');
+  }
+
+  function buildTower(g){
+    const X0=5.0,X1=8.8,Z0=5.4,Z1=9.2, Y0=1.85, Y1=9.3;
+    const W=X1-X0, D=Z1-Z0, CX=(X0+X1)/2, CZ=(Z0+Z1)/2;
+
+    /* 柱脚 + 立柱 */
+    [[X0,Z0],[X1,Z0],[X0,Z1],[X1,Z1]].forEach(c=>{
+      const pl=box(.3,.06,.3,M.metal,M.steel);
+      pl.position.set(c[0],Y0+.03,c[1]); g.add(pl);
+      g.add(lbar(c[0],Y0,c[1],c[0],Y1,c[1],.17,.035));
+      /* 柱脚加劲肋 */
+      const rib=box(.05,.42,.05,M.steel,M.steel);
+      rib.position.set(c[0]+(c[0]<CX?.11:-.11),Y0+.24,c[1]); g.add(rib);
+    });
+
+    /* 横梁层 */
+    const levels=[3.35,6.55,8.15,Y1];
+    levels.forEach(y=>{
+      g.add(lbar(X0,y,Z0,X1,y,Z0,.14,.03));
+      g.add(lbar(X0,y,Z1,X1,y,Z1,.14,.03));
+      g.add(lbar(X0,y,Z0,X0,y,Z1,.14,.03));
+      g.add(lbar(X1,y,Z0,X1,y,Z1,.14,.03));
+    });
+
+    /* 交叉支撑：四个面、每层一对 X */
+    for(let i=0;i<levels.length-1;i++){
+      const a=levels[i], b=levels[i+1];
+      [[X0,Z0,X1,Z0],[X1,Z0,X1,Z1],[X1,Z1,X0,Z1],[X0,Z1,X0,Z0]].forEach(seg=>{
+        g.add(strut(seg[0],a,seg[1],seg[2],b,seg[3],.036));
+        g.add(strut(seg[0],b,seg[1],seg[2],a,seg[3],.036));
+      });
+    }
+
+    /* 检修平台（两层）+ 栏杆 */
+    [6.55,8.15].forEach(y=>{
+      /* 格栅平台：边框 + 透空格栅 */
+      const gw=W-1.0, gd=D-1.0;
+      const fr=new THREE.Mesh(new THREE.BoxGeometry(gw,.08,.06),M.steel);
+      fr.position.set(CX,y,Z0+.5); g.add(fr);
+      const fr2=fr.clone(); fr2.position.z=Z0+.5+gd; g.add(fr2);
+      /* -X 边框在登梯口位置断开 */
+      const gapC=Z0+.75, gapW=1.2;
+      const segA=gapC-gapW/2-(Z0+.5), segB=(Z0+.5+gd)-(gapC+gapW/2);
+      if(segA>0.1){
+        const f3a=new THREE.Mesh(new THREE.BoxGeometry(.06,.08,segA),M.steel);
+        f3a.position.set(X0+.5,y,Z0+.5+segA/2); g.add(f3a);
+      }
+      if(segB>0.1){
+        const f3b=new THREE.Mesh(new THREE.BoxGeometry(.06,.08,segB),M.steel);
+        f3b.position.set(X0+.5,y,gapC+gapW/2+segB/2); g.add(f3b);
+      }
+      const fr4=new THREE.Mesh(new THREE.BoxGeometry(.06,.08,gd),M.steel);
+      fr4.position.set(X0+.5+gw,y,Z0+.5+gd/2); g.add(fr4);
+      const gc=document.createElement('canvas'); gc.width=gc.height=256;
+      const gx=gc.getContext('2d');
+      gx.clearRect(0,0,256,256);
+      gx.strokeStyle='rgba(21,20,16,.42)'; gx.lineWidth=2;
+      for(let i=0;i<=256;i+=16){ gx.beginPath(); gx.moveTo(i+.5,0); gx.lineTo(i+.5,256); gx.stroke();
+                                 gx.beginPath(); gx.moveTo(0,i+.5); gx.lineTo(256,i+.5); gx.stroke(); }
+      const gt=new THREE.CanvasTexture(gc);
+      gt.wrapS=gt.wrapT=THREE.RepeatWrapping; gt.repeat.set(4,4);
+      gt.anisotropy=renderer.capabilities.getMaxAnisotropy();
+      /* 带登梯缺口的格栅：缺口在 -X 边缘中部 */
+      const gW2=gw-.12, gD2=gd-.12;
+      const shp=new THREE.Shape();
+      shp.moveTo(-gW2/2,-gD2/2); shp.lineTo(gW2/2,-gD2/2);
+      shp.lineTo(gW2/2,gD2/2); shp.lineTo(-gW2/2,gD2/2); shp.closePath();
+      const holeZc=(Z0+.75)-(Z0+.5+gd/2);
+      const hole=new THREE.Path();
+      hole.moveTo(-gW2/2,-.55+holeZc);
+      hole.lineTo(-gW2/2+.95,-.55+holeZc);
+      hole.lineTo(-gW2/2+.95,.55+holeZc);
+      hole.lineTo(-gW2/2,.55+holeZc);
+      hole.closePath();
+      shp.holes.push(hole);
+      const gg=new THREE.ShapeGeometry(shp);
+      gg.rotateX(-Math.PI/2);
+      const gp=new THREE.Mesh(gg,new THREE.MeshBasicMaterial({map:gt,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+      gp.position.set(CX,y+.05,Z0+.5+gd/2); g.add(gp);
+
+      /* 洞口包边 */
+      const edgeX0=X0+.5, edgeX1=X0+.5+.95;
+      const zcAbs=Z0+.5+gd/2+holeZc;
+
+      /* 洞口挡脚板（三边，绝对坐标） */
+      [zcAbs-.58,zcAbs+.58].forEach(z=>{
+        const kb=new THREE.Mesh(new THREE.BoxGeometry(edgeX1-edgeX0,.12,.04),M.steel);
+        kb.position.set((edgeX0+edgeX1)/2,y+.13,z); g.add(kb);
+      });
+      const kb2=new THREE.Mesh(new THREE.BoxGeometry(.04,.12,1.2),M.steel);
+      kb2.position.set(edgeX1,y+.13,zcAbs); g.add(kb2);
+      [[edgeX0+.5,holeZc-.56,edgeX1-edgeX0,.05,.05],[edgeX0+.5,holeZc+.56,edgeX1-edgeX0,.05,.05],
+       [edgeX1,holeZc,.05,.05,1.12]].forEach(e=>{
+        const eb=new THREE.Mesh(new THREE.BoxGeometry(e[2],e[3],e[4]),M.steel);
+        eb.position.set(e[0],y+.06,Z0+.5+gd/2+e[1]); g.add(eb);
+      });
+
+      /* 洞口两侧护栏 */
+      [[gapC-gapW/2],[gapC+gapW/2]].forEach(o=>{
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(.05,.9,1.0),M.steel);
+        rail.position.set(X0+.95,y+.45,o[0]); g.add(rail);
+      });
+      const topRail=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,1.0),M.steel);
+      topRail.position.set(X0+.95,y+.9,gapC); g.add(topRail);
+
+      /* 朝爬梯一侧的登梯平台与护栏开口 */
+      const land=new THREE.Mesh(new THREE.BoxGeometry(1.35,.06,1.15),M.steel);
+      land.position.set(X0-.18,y,Z0+.75); g.add(land);
+      const landBar=new THREE.Mesh(new THREE.BoxGeometry(1.35,.045,.045),M.steel);
+      landBar.position.set(X0-.18,y+.9,Z0+.75+.55); g.add(landBar);
+      const lp1=new THREE.Mesh(new THREE.BoxGeometry(.05,.9,.05),M.steel);
+      lp1.position.set(X0-.75,y+.45,Z0+.75+.55); g.add(lp1);
+      const lp2=lp1.clone(); lp2.position.set(X0+.1,y+.45,Z0+.75+.55); g.add(lp2);
+      const posts=[[X0+.55,Z0+.55],[X1-.55,Z0+.55],[X0+.55,Z1-.55],[X1-.55,Z1-.55]];
+      posts.forEach(p=>{
+        const po=box(.06,.95,.06,M.steel,M.steel);
+        po.position.set(p[0],y+.52,p[1]); g.add(po);
+      });
+      [.55,.95].forEach(h=>{
+        g.add((()=>{const r=box(W-1.0,.055,.055,M.steel,M.steel);r.position.set(CX,y+h,Z0+.55);return r;})());
+        g.add((()=>{const r=box(W-1.0,.055,.055,M.steel,M.steel);r.position.set(CX,y+h,Z1-.55);return r;})());
+      });
+    });
+
+    /* 爬梯（-X 面） */
+    const lx=X0-.16;
+    [Z0+.55,Z0+.95].forEach(z=>{
+      const rail=box(.05,Y1-Y0-.2,.05,M.steel,M.steel);
+      rail.position.set(lx,(Y0+Y1)/2-.1,z); g.add(rail);
+    });
+    for(let i=0;i<15;i++){
+      const y=Y0+.35+i*.5;
+      if(y>Y1-.2) break;
+      const rung=box(.05,.035,.46,M.steel,M.steel);
+      rung.position.set(lx,y,Z0+.75); g.add(rung);
+    }
+    /* 爬梯：顶部伸出扶手 */
+    [Z0+.55,Z0+.95].forEach(z=>{
+      const ext=new THREE.Mesh(new THREE.BoxGeometry(.05,.9,.05),M.steel);
+      ext.position.set(lx,Y1-.2,z); g.add(ext);
+    });
+
+    /* 护笼：半环箍 + 三道竖条 */
+    const cageCz=Z0+.75;
+    [3.3,4.1,4.9,5.7,6.3].forEach(dy=>{
+      const hoop=new THREE.Mesh(new THREE.TorusGeometry(.36,.026,6,22),M.steel);
+      hoop.rotation.x=-Math.PI/2;
+      hoop.position.set(lx-.02,Y0+dy,cageCz); g.add(hoop);
+    });
+    [0,Math.PI/2,Math.PI,Math.PI*1.5].forEach(ang=>{
+      const strap=new THREE.Mesh(new THREE.BoxGeometry(.032,3.15,.032),M.steel);
+      strap.position.set(lx-.02+Math.cos(ang)*.36,Y0+4.8,cageCz+Math.sin(ang)*.36);
+      g.add(strap);
+    });
+
+    /* 悬臂吊：朝 +Z（前方）外挑，避开反应釜 */
+    const armZ1=Z1+1.15, armX=CX;
+    const arm=box(.2,.2,armZ1-(Z1-0.6),M.steel,M.steel);
+    arm.position.set(armX,Y1+.2,(Z1-0.6+armZ1)/2); g.add(arm);
+    const armTip=box(.34,.5,.34,M.metal,M.steel);
+    armTip.position.set(armX,Y1+.04,armZ1); g.add(armTip);
+    g.add(strut(armX,Y1-.55,Z1,armX,Y1+.08,armZ1,.05));
+    const trolley=box(.34,.28,.34,M.metal,M.steel);
+    trolley.position.set(armX,Y1-.02,armZ1-.2); g.add(trolley);
+
+    /* 吊索 → 吊钩 → 吊物（落在机座前缘） */
+    const hookY=Y1-4.6;
+    const cable=cyl(.03,4.4,8,M.dark); cable.position.set(armX,Y1-2.3,armZ1-.2); g.add(cable);
+    const hook=box(.16,.26,.16,M.metal,M.steel); hook.position.set(armX,hookY,armZ1-.2); g.add(hook);
+    [[-.26,-.26],[.26,-.26],[-.26,.26],[.26,.26]].forEach(o=>{
+      g.add(strut(armX,hookY-.1,armZ1-.2, armX+o[0],hookY-.72,armZ1-.2+o[1],.012));
+    });
+    const load=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.62,20),SHELL);
+    load.position.set(armX,hookY-1.0,armZ1-.2); g.add(load);
+    const loadTop=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.06,20),M.metal);
+    loadTop.position.set(armX,hookY-.68,armZ1-.2); g.add(loadTop);
+    /* 导向绳 */
+    [-.8,.8].forEach(o=>{
+      g.add(strut(armX+o*.35,hookY-1.28,armZ1-.2, armX+o*1.1,1.95,armZ1-.2,.012));
+    });
+
+    /* 就地控制箱 */
+    const lcp=box(.34,.5,.22,M.metal,M.steel);
+    lcp.position.set(X0+.05,4.15,6.1); g.add(lcp);
+    const lcp2=box(.26,.16,.03,M.dark,M.steel);
+    lcp2.position.set(X0+.05,4.3,5.97); g.add(lcp2);
+
+    /* 沿柱电缆桥架 */
+    const tray=box(.18,.06,D-.6,M.steel,M.steel);
+    tray.position.set(X1+.12,6.2,CZ); g.add(tray);
+    const tray2=box(.18,.06,D-.6,M.steel,M.steel);
+    tray2.position.set(X1+.12,4.0,CZ); g.add(tray2);
+    const trayU=box(.18,.42,.06,M.steel,M.steel);
+    trayU.position.set(X1+.12,5.1,Z1-.3); g.add(trayU);
+  }
+
+  function buildApparatus(){
+    const Y0=1.85;                          // 机件建模块的基准高度
+    const BASE_T=1.25, DECK_T=1.05, ISLAND_T=0.9, BED_T=0.8;
+    const DECK_TOP=BASE_T+DECK_T;           // 2.30
+    const ISLAND_TOP=BASE_T+ISLAND_T;       // 2.15
+    const BED_TOP=DECK_TOP+BED_T;           // 3.10
+    const RISE=BED_TOP-Y0;                  // 机件整体抬升 1.25
+
+    /* 底座：不规则轮廓，厚板 */
+    const base=polySlab([
+      [1,1],[11,0],[20,1.5],[27,4.5],[28.5,9],[26,13.5],[19,15.6],[10,15.2],[2.5,13],[.5,8],[0,4]
+    ],BASE_T,1.6,M.base);
+    world.add(base);
+
+    /* 底板内衬：顶面半透明，加一层不透明衬板，低角度看不清穿透 */
+    (function(){
+      const pts=[[1,1],[11,0],[20,1.5],[27,4.5],[28.5,9],[26,13.5],[19,15.6],[10,15.2],[2.5,13],[.5,8],[0,4]];
+      const cx=14.5, cz=8;
+      const shp=new THREE.Shape();
+      pts.forEach((q,i)=>{
+        const x=(q[0]-cx)*0.985, y=-(q[1]-cz)*0.985;
+        if(i===0) shp.moveTo(x,y); else shp.lineTo(x,y);
+      });
+      shp.closePath();
+      const g=new THREE.ShapeGeometry(shp);
+      g.rotateX(-Math.PI/2);
+      g.translate(cx,BASE_T-0.06,cz);
+      const liner=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0xf3efe3}));
+      liner.receiveShadow=true;
+      world.add(liner);
+    })();
+
+    /* 台面衬板：压住半透明导致的结构糊在一起 */
+    (function(){
+      const shp=new THREE.Shape();
+      const w=15.2*0.985, d=11*0.985, r=1.0;
+      shp.moveTo(-w/2+r,-d/2); shp.lineTo(w/2-r,-d/2);
+      shp.quadraticCurveTo(w/2,-d/2,w/2,-d/2+r); shp.lineTo(w/2,d/2-r);
+      shp.quadraticCurveTo(w/2,d/2,w/2-r,d/2); shp.lineTo(-w/2+r,d/2);
+      shp.quadraticCurveTo(-w/2,d/2,-w/2,d/2-r); shp.lineTo(-w/2,-d/2+r);
+      shp.quadraticCurveTo(-w/2,-d/2,-w/2+r,-d/2);
+      const g=new THREE.ShapeGeometry(shp); g.rotateX(-Math.PI/2);
+      g.translate(11.0,DECK_TOP-0.05,8.9);
+      const liner=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0xf5f2e8}));
+      upper.add(liner);
+    })();
+
+    /* 台面蚀刻线（贴在底座顶面） */
+    const etch=new THREE.Group();
+    for(let i=0;i<4;i++){
+      const g=new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(2.5,BASE_T+0.006,2.5+i*3.2),
+        new THREE.Vector3(27.5,BASE_T+0.006,2.5+i*3.2)
+      ]);
+      etch.add(new THREE.Line(g,lineMatSoft));
+    }
+    world.add(etch);
+
+    /* 中层台 */
+    const deck=slab(15.2,11,DECK_T,1.1,M.deck);
+    deck.position.set(11.0,BASE_T,8.9); upper.add(deck);
+
+    /* 右侧岛 */
+    const island=slab(7.2,6.5,ISLAND_T,0.9,M.deck);
+    island.position.set(24.2,BASE_T,8.25); upper.add(island);
+
+    /* 主机座 */
+    const bed=slab(9,6,BED_T,0.6,M.slab);
+    bed.position.set(9.1,DECK_TOP,7.8); upper.add(bed);
+
+    /* 前部控制柜 */
+    const cab=box(1.9,1.5,2.6,M.part);
+    cab.position.set(4.9,DECK_TOP+0.75,11.4); upper.add(cab);
+    const cabPad=box(2.3,.12,3.0,M.dark); cabPad.position.set(4.9,DECK_TOP+.06,11.4); upper.add(cabPad);
+    const cabTray=box(.24,.08,3.4,M.steel); cabTray.position.set(6.25,DECK_TOP+.5,11.4); upper.add(cabTray);
+    const cabTrayV=box(.24,1.2,.08,M.steel); cabTrayV.position.set(7.6,DECK_TOP+.6,13.0); upper.add(cabTrayV);
+    const cabTop=box(1.3,0.35,1.9,M.metal);
+    cabTop.position.set(4.9,DECK_TOP+1.67,11.4); upper.add(cabTop);
+
+    /* —— 机件组（整体抬到机座上表面） —— */
+    const plant=new THREE.Group();
+    plant.position.y=RISE;
+    upper.add(plant);
+    PLANT=plant;
+
+    buildTower(plant);
+    vessel(plant, 6.2, 7.0, 1.05, 3.4, {nozzles:3,gauge:true,ladder:true});
+    vessel(plant, 8.3, 6.0, 0.78, 2.5, {nozzles:2,gauge:false,ladder:false});
+    reactor(plant, 10.9, 7.6, 3.2, 2.5, 2.6);
+    exchanger(plant, 14.9, 6.2);
+
+    /* 岛上的线框床 */
+    const bedY=ISLAND_TOP;
+    const bedFrame=box(6.4,.14,4.4,M.part);
+    bedFrame.position.set(24.8,bedY,8.3); upper.add(bedFrame);
+    const wire=new THREE.Group();
+    for(let i=0;i<=8;i++){
+      const x=21.8+i*0.745;
+      const g=new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x,bedY+0.09,6.4), new THREE.Vector3(x,bedY+0.09,10.2)
+      ]);
+      wire.add(new THREE.Line(g,lineMatSoft));
+    }
+    for(let j=0;j<=6;j++){
+      const z=6.4+j*0.633;
+      const g=new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(21.8,bedY+0.09,z), new THREE.Vector3(27.6,bedY+0.09,z)
+      ]);
+      wire.add(new THREE.Line(g,lineMatSoft));
+    }
+    upper.add(wire);
+
+    /* 台面格栅（贴在台面上表面） */
+    for(let i=0;i<7;i++){
+      const sl=box(0.06,.05,1.9,M.dark);
+      sl.position.set(4.2+i*.34,DECK_TOP+0.015,12.4); upper.add(sl);
+    }
+    /* 台面支座与阀组 */
+    [[3.2,5.4],[3.2,6.6],[16.2,11.2],[17.4,11.2],[18.6,11.2]].forEach(c=>{
+      const b=box(.5,.5,.5,M.part);
+      b.position.set(c[0],DECK_TOP+0.25,c[1]); upper.add(b);
+      const n=cyl(.1,.5,10);
+      n.position.set(c[0],DECK_TOP+0.7,c[1]); upper.add(n);
+    });
+    /* 底座前右：检修通道与撬装设备 */
+    (function(){
+      const y=BASE_T;
+      /* 通道板 */
+      const walk=new THREE.Mesh(new THREE.BoxGeometry(6.4,.1,1.5),M.steel);
+      walk.position.set(21.6,y+.06,3.1); upper.add(walk);
+      for(let i=0;i<9;i++){
+        const bar=new THREE.Mesh(new THREE.BoxGeometry(.06,.03,1.4),M.dark);
+        bar.position.set(18.6+i*.72,y+.12,3.1); upper.add(bar);
+      }
+      /* 栏杆：每 1.3 一根立柱，两侧贯通 */
+      for(let i=0;i<6;i++){
+        const x=18.5+i*1.26;
+        [2.4,3.8].forEach(z=>{
+          const pp=new THREE.Mesh(new THREE.BoxGeometry(.05,.95,.05),M.steel);
+          pp.position.set(x,y+.55,z); upper.add(pp);
+        });
+      }
+      [2.4,3.8].forEach(z=>{
+        const rail=new THREE.Mesh(new THREE.BoxGeometry(6.3,.05,.05),M.steel);
+        rail.position.set(21.6,y+1.0,z); upper.add(rail);
+        const mid=rail.clone(); mid.position.y=y+.55; upper.add(mid);
+      });
+      /* 撬装底座 + 小罐 + 泵 */
+      const skid=new THREE.Mesh(new THREE.BoxGeometry(2.9,.12,1.4),M.steel);
+      skid.position.set(21.2,y+.06,2.0); upper.add(skid);
+      const sk=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.5,22),SHELL);
+      sk.rotation.z=Math.PI/2; sk.position.set(19.9,y+.67,2.0); upper.add(sk);
+      const skCap=new THREE.Mesh(new THREE.CylinderGeometry(.58,.58,.1,22),M.metal);
+      skCap.rotation.z=Math.PI/2; skCap.position.set(20.66,y+.67,2.0); upper.add(skCap);
+      const pm=box(.55,.4,.45,M.part,M.sideHard);
+      pm.position.set(21.5,y+.32,2.0); upper.add(pm);
+      const pmotor=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.45,14),M.metal);
+      pmotor.rotation.z=Math.PI/2; pmotor.position.set(21.95,y+.37,2.0); upper.add(pmotor);
+      /* 电缆槽 */
+      const tray=new THREE.Mesh(new THREE.BoxGeometry(6.2,.08,.2),M.steel);
+      tray.position.set(21.6,y+.55,4.1); upper.add(tray);
+    })();
+
+    /* 设备基础台 */
+    [[4.9,11.4,2.2,2.9],[14.9,6.2,2.9,1.5]].forEach(([x,z,w,d])=>{
+      const pad=box(w,.12,d,M.dark); pad.position.set(x,DECK_TOP+.06,z); upper.add(pad);
+    });
+    [[26.2,8.7,2.9,1.5],[22.3,10.8,1.1,1.1]].forEach(([x,z,w,d])=>{
+      const pad=box(w,.12,d,M.dark); pad.position.set(x,ISLAND_TOP+.06,z); upper.add(pad);
+    });
+
+    /* 端部平台设备 */
+    (function(){
+      const y=ISLAND_TOP;
+      /* 卧式缓冲罐 */
+      const drum=new THREE.Mesh(new THREE.CylinderGeometry(.72,.72,2.4,26),SHELL);
+      drum.rotation.z=Math.PI/2; drum.position.set(26.2,y+1.15,8.7); upper.add(drum);
+      [-.8,.8].forEach(dx=>{
+        const sad=box(.28,.5,.8,M.part,M.sideHard);
+        sad.position.set(26.2+dx,y+.35,8.7); upper.add(sad);
+      });
+      [-1.24,1.24].forEach(dx=>{
+        const cap=new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,.12,26),M.metal);
+        cap.rotation.z=Math.PI/2; cap.position.set(26.2+dx,y+1.15,8.7); upper.add(cap);
+      });
+      /* 立式小塔 */
+      const col=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,2.3,24),SHELL);
+      col.position.set(22.3,y+1.15,10.8); upper.add(col);
+      const colCap=new THREE.Mesh(new THREE.SphereGeometry(.42,20,10,0,Math.PI*2,0,Math.PI/2),M.metal);
+      colCap.scale.y=.4; colCap.position.set(22.3,y+2.3,10.8); upper.add(colCap);
+      const colSkirt=new THREE.Mesh(new THREE.CylinderGeometry(.45,.48,.22,24),M.dark);
+      colSkirt.position.set(22.3,y+.11,10.8); upper.add(colSkirt);
+      /* 泵组 */
+      const pump=box(.9,.42,.6,M.part,M.sideHard);
+      pump.position.set(23.5,y+.5,6.1); upper.add(pump);
+      const mot=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.6,16),M.metal);
+      mot.rotation.z=Math.PI/2; mot.position.set(24.3,y+.55,6.1); upper.add(mot);
+      /* 端部操作柱 */
+      const postL=box(.12,1.1,.12,M.steel,M.steel);
+      postL.position.set(27.4,y+.55,6.3); upper.add(postL);
+      const boxL=box(.34,.42,.2,M.metal,M.steel);
+      boxL.position.set(27.4,y+1.15,6.3); upper.add(boxL);
+    })();
+
+    /* 岛台立柱与横梁 */
+    [[21.4,10.6],[27.2,10.6]].forEach(c=>{
+      const po=box(.14,1.9,.14,M.part);
+      po.position.set(c[0],ISLAND_TOP+.95,c[1]); upper.add(po);
+    });
+    const beamA=box(5.9,.12,.12,M.part); beamA.position.set(24.3,ISLAND_TOP+1.8,10.6); upper.add(beamA);
+    const beamB=box(5.9,.12,.12,M.part); beamB.position.set(24.3,ISLAND_TOP+1.8,10.6); upper.add(beamB);
+
+    /* 底座上的长管与螺栓 */
+    plant.add(pipe([[2.4,.16,2.2],[12.6,.16,2.2],[14.0,.16,2.9],[24.4,.16,2.9]],0.12));
+    [[1.6,2.2],[24.6,2.6],[1.8,13.4],[23.8,13.8],[13.5,14.8]].forEach(c=>{
+      const bo=cyl(.22,.12,10,M.dark);
+      bo.position.set(c[0],BASE_T+.06,c[1]); world.add(bo);
+    });
+
+    /* —— 管线束 —— */
+    const p1=pipe([[12.5,2.9,7.6],[15.8,2.9,7.6],[15.8,2.9,9.9],[22.6,2.9,9.9],[22.6,1.75,9.9],[24.8,1.75,9.9]],0.17);
+    const p2=pipe([[12.5,2.6,7.0],[16.6,2.6,7.0],[16.6,2.6,5.2],[22.2,2.6,5.2],[22.2,1.7,5.2],[24.8,1.7,5.2]],0.15);
+    const p3=pipe([[10.6,2.3,10.6],[10.6,2.3,12.4],[20.8,2.3,12.4],[20.8,1.7,12.4],[24.2,1.7,12.4]],0.13);
+    const p4=pipe([[12.5,3.35,7.9],[16.4,3.35,7.9],[16.4,3.35,10.4],[22.0,3.35,10.4],[22.0,2.2,10.4],[24.4,2.2,10.4]],0.12);
+    const p5=pipe([[11.2,2.7,6.3],[14.2,2.7,6.3],[14.2,2.7,4.6],[21.6,2.7,4.6],[21.6,1.85,4.6],[24.4,1.85,4.6]],0.11);
+    [p1,p2,p3,p4,p5].forEach(p=>{plant.add(p); pipes.push(p);});
+
+    /* 回路：换热器 → 端部小塔 → 缓冲罐 */
+    const p6=pipe([[15.6,3.15,6.2],[18.4,3.15,6.2],[18.4,3.15,11.2],[21.6,3.15,11.2],[21.6,2.55,10.9]],0.14);
+    const p7=pipe([[22.9,2.55,10.9],[24.2,2.55,10.9],[24.2,2.35,8.9],[25.4,2.35,8.9]],0.12);
+    plant.add(p6); plant.add(p7);
+
+    /* 储罐侧口 → 反应釜 */
+    const p8=pipe([[7.3,3.3,7.0],[8.5,3.3,7.0],[8.5,2.75,7.9],[9.25,2.75,7.9]],0.11);
+    /* 端部小塔顶 → 缓冲罐 */
+    const p9=pipe([[22.3,3.28,10.8],[22.3,3.28,8.9],[25.4,3.28,8.9],[25.4,2.72,8.9]],0.1);
+    plant.add(p8); plant.add(p9);
+
+    /* 管路配件：法兰、阀门 */
+    PIPES.slice(-9).forEach((pp,i)=>{
+      plant.add(pipeFlanges(pp.curve,i<3?0.17:0.13,4));
+    });
+    valve(plant,15.8,2.90,7.6,'y',1.0);
+    valve(plant,22.6,2.90,9.9,'y',1.0);
+    valve(plant,14.8,2.60,7.0,'y',0.9);
+    valve(plant,20.8,2.30,12.4,'y',0.9);
+
+    /* 管架 */
+    pipeRack(plant,13.2,22.4,2.55,9.9,[2.9,3.35]);
+    pipeRack(plant,15.4,22.0,2.2,5.2,[2.6,2.7]);
+
+    /* 全管系支墩：落在机座上从 1.85 起，落在台面上从 1.05 起 */
+    [[13.6,2.9,7.6],[15.2,2.9,9.9],[18.6,2.9,9.9],[21.2,2.9,9.9],
+     [13.6,2.6,7.0],[16.6,2.6,5.2],[19.2,2.6,5.2],[21.6,2.6,5.2],
+     [12.4,2.3,12.4],[15.4,2.3,12.4],[18.4,2.3,12.4],
+     [14.4,3.35,7.9],[18.2,3.35,10.4],[20.8,3.35,10.4],
+     [13.4,2.7,6.3],[17.6,2.7,4.6],[20.4,2.7,4.6],
+     [19.4,3.15,11.2],[24.2,3.28,8.9]].forEach(c=>{
+      const onBed=(c[0]<13.6 && c[2]>4.8 && c[2]<10.8);
+      const onIsland=(c[0]>20 && c[2]>5 && c[2]<11.5);
+      const base=onBed?1.85:(onIsland?0.9:1.05);
+      const h=c[1]-base-.1;
+      if(h<=0.15) return;
+      const post=box(.14,h,.14,M.dark);
+      post.position.set(c[0],base+h/2,c[2]); plant.add(post);
+      const cap=box(.26,.08,.26,M.steel);
+      cap.position.set(c[0],c[1]-.08,c[2]); plant.add(cap);
+      const clamp=new THREE.Mesh(new THREE.TorusGeometry(.13,.035,6,16,Math.PI*1.6),M.dark);
+      clamp.rotation.x=Math.PI/2;
+      clamp.position.set(c[0],c[1]-.12,c[2]); plant.add(clamp);
+    });
+
+    /* 支墩 */
+    [[15.8,2.9,7.6],[20.8,2.6,5.2],[17.0,2.3,12.4],[19.2,3.35,10.4]].forEach(c=>{
+      const post=box(.18,c[1]-1.6,.18,M.dark);
+      post.position.set(c[0],c[1]-0.8,c[2]);
+      plant.add(post);
+      const cap=box(.28,.1,.28,M.steel);
+      cap.position.set(c[0],c[1]-.12,c[2]); plant.add(cap);
+    });
+
+    /* 病理斜线覆盖层 */
+    [[30,16,BASE_T+0.008,0,0,0],[15.2,11,DECK_TOP+0.008,-4,0,1]].forEach(cfg=>{
+      const c=document.createElement('canvas'); c.width=c.height=64;
+      const x=c.getContext('2d');
+      x.clearRect(0,0,64,64);
+      x.strokeStyle='rgba(21,20,16,.55)'; x.lineWidth=1;
+      for(let i=-64;i<128;i+=8){ x.beginPath(); x.moveTo(i,0); x.lineTo(i+64,64); x.stroke(); }
+      const tex=new THREE.CanvasTexture(c);
+      tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(14,8);
+      const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:0,depthWrite:false});
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(cfg[0]-2,cfg[1]-2),mat);
+      pl.rotation.x=-Math.PI/2;
+      pl.position.set(15+cfg[3],cfg[2],8+cfg[4]);
+      if(cfg[5]) upper.add(pl); else world.add(pl);
+      hatchOverlay.push(mat);
+    });
+  }
+
+  /* 分层切片 */
+  const flakes=[];
+  const RODS=[];
+  let PLANT=null;
+  function capLooseEnds(){
+    const gear=[];
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>{
+      if(!o.isMesh||!o.geometry) return;
+      if(o.geometry.type==='TubeGeometry') return;
+      const b=new THREE.Box3().setFromObject(o);
+      const sz=b.getSize(new THREE.Vector3());
+      if(sz.x>0.8&&sz.y>0.5&&sz.z>0.8) gear.push(b);
+    });
+    const up=new THREE.Vector3(0,1,0);
+    PIPES.forEach(p=>{
+      const grp=p.pellets[0].parent;
+      [[0,-1],[1,1]].forEach(([t,dir])=>{
+        const pt=p.curve.getPointAt(t).applyMatrix4(grp.matrixWorld);
+        let best=1e9;
+        gear.forEach(b=>{ const d=b.distanceToPoint(pt); if(d<best)best=d; });
+        if(best<=0.30) return;
+        const tan=p.curve.getTangentAt(t).normalize();
+        const g=new THREE.Group();
+        const fl=new THREE.Mesh(new THREE.CylinderGeometry(p.rad*1.75,p.rad*1.75,p.rad*0.55,16),M.dark);
+        fl.quaternion.setFromUnitVectors(up,tan);
+        g.add(fl);
+        const cap=new THREE.Mesh(new THREE.CylinderGeometry(p.rad*1.45,p.rad*1.45,p.rad*0.3,16),M.metal);
+        cap.quaternion.setFromUnitVectors(up,tan);
+        cap.position.copy(tan).multiplyScalar(p.rad*0.42*dir);
+        g.add(cap);
+        for(let i=0;i<6;i++){
+          const a=i/6*Math.PI*2;
+          const r=p.rad*1.35;
+          const bx=new THREE.Vector3(Math.cos(a)*r,0,Math.sin(a)*r);
+          bx.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up,tan));
+          const bo=new THREE.Mesh(new THREE.CylinderGeometry(p.rad*.14,p.rad*.14,p.rad*.5,6),M.dark);
+          bo.quaternion.copy(fl.quaternion);
+          bo.position.copy(bx);
+          g.add(bo);
+        }
+        g.position.copy(pt);
+        (PLANT||scene).add(g);
+
+        /* 端头支架：从下面的板面撑住，避免“悬空管口” */
+        const surfaceY=(pt.z>5&&pt.z<11.5&&pt.x>20.6)?2.15:2.30;
+        const h=pt.y-surfaceY-p.rad;
+        if(h>0.25){
+          const post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,h,8),M.dark);
+          post.position.set(pt.x,surfaceY+h/2,pt.z);
+          (PLANT||scene).add(post);
+          const saddle=new THREE.Mesh(new THREE.TorusGeometry(p.rad*1.15,.03,6,14,Math.PI),M.dark);
+          saddle.rotation.x=Math.PI/2;
+          saddle.position.set(pt.x,pt.y-p.rad*.9,pt.z);
+          (PLANT||scene).add(saddle);
+        }
+      });
+    });
+  }
+
+  function buildFlakes(){
+    /* 三根导向杆：上端固定在底板前缘，长度随展开变化 */
+    RODS.length=0;
+    [[10.9,15.0],[13.6,15.15],[16.3,15.05]].forEach(([x,zTop])=>{
+      const rod=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1,10),M.steel);
+      rod.position.set(x,0.14,15.2);
+      scene.add(rod);
+      RODS.push({m:rod,x:x,z:zTop,top:0.14});
+    });
+
+    for(let i=0;i<6;i++){
+      const f=slab(7.2,4.4,0.28,0.9,M.slab);
+      f.position.set(13.6,0,16.6);
+      f.add(edges(f.geometry));
+      /* 环箍跟着薄片走 */
+      [10.9,13.6,16.3].forEach(rx=>{
+        const c=new THREE.Mesh(new THREE.TorusGeometry(.075,.02,6,12),M.dark);
+        c.rotation.x=Math.PI/2;
+        c.position.set(rx-13.6,0.18,16.3-16.6);
+        f.add(c);
+      });
+      flakesG.add(f);
+      flakes.push({mesh:f,baseY:i*0.34});
+    }
+    scene.add(flakesG);
+  }
+
+  /* ================= 标记 ================= */
+  const MARKERS=[
+    {n:'01',name:'塔架',pos:[6.9,11.35,8.9],anchor:[6.9,10.55,8.9],axis:'phys',si:2,note:'冷凝与回流塔架，含爬梯、平台与吊装组'},
+    {n:'02',name:'储罐 A',pos:[6.2,7.5,7.0],anchor:[6.2,6.4,7.0],axis:'phys',si:1,note:'中间储罐，液位随生理值升降'},
+    {n:'03',name:'反应釜',pos:[10.9,6.9,7.6],anchor:[10.9,5.9,7.6],axis:'pharm',si:2,note:'主反应器，夹套控温，顶置搅拌'},
+    {n:'04',name:'换热单元',pos:[14.9,5.9,6.2],anchor:[14.9,4.6,6.2],axis:'phys',si:2,note:'管壳式换热器，两侧接管带法兰'},
+    {n:'05',name:'主干管路',pos:[18.6,5.6,9.9],anchor:[18.6,4.15,9.9],axis:'pharm',si:1,note:'主工艺管线，流速随药理覆盖变化'},
+    {n:'06',name:'端部平台',pos:[24.8,3.2,8.3],anchor:[24.8,2.35,8.3],axis:'phys',si:3,note:'端部设备组：缓冲罐、小塔、泵与操作柱'},
+    {n:'07',name:'台面',pos:[12.4,3.0,12.6],anchor:[12.4,2.36,12.6],axis:'phys',si:0,note:'承载台面，层间分离的基准层'},
+    {n:'08',name:'底座',pos:[5.0,1.9,13.9],anchor:[5.0,1.30,13.9],axis:'phys',si:0,note:'不规则底板，含检修通道与撬装组'},
+    {n:'09',name:'控制柜',pos:[4.9,4.9,11.4],anchor:[4.9,3.9,11.4],axis:'path',si:0,note:'就地控制柜，电缆桥架接至台面'},
+    {n:'10',name:'分层切片',pos:[13.6,0.35,16.6],anchor:[13.6,-0.95,16.6],axis:'phys',si:0,note:'切片组，沿导向杆层间分离'}
+  ];
+
+  function markerTexture(n){
+    const c=document.createElement('canvas'); c.width=c.height=128;
+    const x=c.getContext('2d');
+    x.clearRect(0,0,128,128);
+    x.beginPath(); x.arc(64,64,44,0,Math.PI*2); x.fillStyle='#151410'; x.fill();
+    x.beginPath(); x.arc(64,64,52,0,Math.PI*2); x.strokeStyle='rgba(21,20,16,.45)'; x.lineWidth=2; x.stroke();
+    x.fillStyle='#f7f5ee'; x.font='600 40px ui-monospace,Menlo,monospace';
+    x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(n,64,68);
+    const t=new THREE.CanvasTexture(c);
+    if(t.encoding!==undefined) t.encoding=THREE.sRGBEncoding;
+    return t;
+  }
+
+  function buildMarkers(){
+    MARKERS.forEach((m,i)=>{
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:markerTexture(m.n),transparent:true,depthTest:false}));
+      sp.position.set(m.pos[0],m.pos[1],m.pos[2]);
+      sp.scale.set(1.5,1.5,1);
+      sp.renderOrder=20;
+      sp.userData={idx:i,data:m,base:1.5};
+      scene.add(sp);
+      const anc=m.anchor||[m.pos[0],m.pos[1]-1.5,m.pos[2]];
+      const tg=new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(m.pos[0],m.pos[1]-.35,m.pos[2]),
+        new THREE.Vector3(anc[0],anc[1],anc[2])
+      ]);
+      scene.add(new THREE.Line(tg,new THREE.LineBasicMaterial({color:INK,transparent:true,opacity:.55})));
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(.075,8,6),new THREE.MeshBasicMaterial({color:INK}));
+      dot.position.set(anc[0],anc[1],anc[2]); scene.add(dot);
+      markers.push(sp);
+    });
+  }
+
+  /* ================= 拓扑自检 ================= */
+  function runAudit(){
+    const items=[];
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>{
+      if(!o.isMesh||!o.geometry) return;
+      const b=new THREE.Box3().setFromObject(o);
+      const s=b.getSize(new THREE.Vector3());
+      if(s.x*s.y*s.z<1e-6) return;
+      if(o.geometry.type==='SphereGeometry'&&s.x<0.2) return;
+      items.push({o,b});
+    });
+    const n=items.length, parent=items.map((_,i)=>i);
+    const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+    const uni=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a;};
+    const tol=0.035;
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+      const A=items[i].b,B=items[j].b;
+      if(A.max.x<B.min.x-tol||B.max.x<A.min.x-tol)continue;
+      if(A.max.y<B.min.y-tol||B.max.y<A.min.y-tol)continue;
+      if(A.max.z<B.min.z-tol||B.max.z<A.min.z-tol)continue;
+      uni(i,j);
+    }
+    const g={};
+    for(let i=0;i<n;i++){const r=find(i);(g[r]=g[r]||[]).push(i);}
+    return Object.values(g).map(gr=>{
+      const b=new THREE.Box3();
+      gr.forEach(i=>b.union(items[i].b));
+      const c=b.getCenter(new THREE.Vector3());
+      const sz=b.getSize(new THREE.Vector3());
+      return {n:gr.length,c:c,size:sz};
+    }).sort((a,b)=>b.n-a.n);
+  }
+
+  function runFullChecks(){
+    const out=[];
+    const items=[];
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>{
+      if(!o.isMesh||!o.geometry) return;
+      const b=new THREE.Box3().setFromObject(o);
+      const s=b.getSize(new THREE.Vector3());
+      if(s.x*s.y*s.z<1e-6) return;
+      if(o.geometry.type==='SphereGeometry'&&s.x<0.2) return;
+      items.push({o,b,s,c:b.getCenter(new THREE.Vector3()),k:o.geometry.type});
+    });
+
+    /* 连通性（展开状态下跳过） */
+    if(state.explode>0.02){
+      out.push({k:'连通性',v:'展开中 · 跳过',bad:0,items:[]});
+    }
+    const n=items.length, par=items.map((_,i)=>i);
+    const find=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
+    const uni=(a,b)=>{a=find(a);b=find(b);if(a!==b)par[b]=a;};
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+      const A=items[i].b,B=items[j].b;
+      if(A.max.x<B.min.x-.035||B.max.x<A.min.x-.035)continue;
+      if(A.max.y<B.min.y-.035||B.max.y<A.min.y-.035)continue;
+      if(A.max.z<B.min.z-.035||B.max.z<A.min.z-.035)continue;
+      uni(i,j);
+    }
+    const g={}; for(let i=0;i<n;i++){const r=find(i);(g[r]=g[r]||[]).push(i);}
+    const comps=Object.values(g).map(gr=>{
+      const b=new THREE.Box3(); gr.forEach(i=>b.union(items[i].b));
+      return {n:gr.length,c:b.getCenter(new THREE.Vector3()),size:b.getSize(new THREE.Vector3())};
+    }).sort((a,b)=>b.n-a.n);
+    if(state.explode<=0.02){
+      out.push({k:'连通性',v:comps.length===1?'1 块':comps.length+' 块',bad:comps.length-1,items:comps.slice(1,5).map(c=>({c:c.c,t:c.n+' 件'}))});
+    }
+
+    /* 退化件 */
+    const thin=items.filter(m=>Math.min(m.s.x,m.s.y,m.s.z)<0.004);
+    out.push({k:'退化构件',v:thin.length+' 件',bad:thin.length,items:thin.slice(0,4).map(m=>({c:m.c,t:'过薄'}))});
+
+    /* 板下异物 */
+    const below=items.filter(m=>m.b.max.y<1.2&&m.c.z<=14);
+    out.push({k:'底板下方异物',v:below.length+' 件',bad:below.length,items:below.slice(0,4).map(m=>({c:m.c,t:'位于底板下'}))});
+
+    /* 管口悬空 */
+    const gear=items.filter(m=>m.s.x>0.8&&m.s.y>0.5&&m.s.z>0.8&&m.k!=='TubeGeometry');
+    const loose=[];
+    PIPES.forEach(p=>{
+      const grp=p.pellets[0].parent;
+      [0,1].forEach(t=>{
+        const pt=p.curve.getPointAt(t).applyMatrix4(grp.matrixWorld);
+        let bg=1e9,bs=1e9;
+        gear.forEach(m=>{const d=m.b.distanceToPoint(pt);if(d<bg)bg=d;});
+        items.forEach(m=>{ if(m.s.x<0.8||m.s.y<0.5){const d=m.b.distanceToPoint(pt);if(d<bs)bs=d;} });
+        if(bg>0.30&&bs>0.30) loose.push({c:pt,t:'管口 '+(t?'出':'入')});
+      });
+    });
+    out.push({k:'管口悬空',v:loose.length+' 处',bad:loose.length,items:loose.slice(0,5)});
+
+    /* 标记脱靶/重叠 */
+    const off=[],ov=[];
+    const v=new THREE.Vector3(); const pts=[];
+    markers.forEach(s=>{
+      const a=s.userData.data.anchor;
+      if(a){
+        const p=new THREE.Vector3(a[0],a[1],a[2]);
+        let d=1e9; items.forEach(m=>{d=Math.min(d,m.b.distanceToPoint(p));});
+        if(d>0.2) off.push({c:p,t:'标记 '+s.userData.data.n});
+      }
+      v.copy(s.position).project(camera);
+      pts.push({n:s.userData.data.n,x:(v.x*.5+.5)*innerWidth,y:(-v.y*.5+.5)*innerHeight,c:s.position.clone()});
+    });
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)
+      if(Math.hypot(pts[i].x-pts[j].x,pts[i].y-pts[j].y)<34) ov.push({c:pts[i].c,t:'标记 '+pts[i].n+'/'+pts[j].n});
+    out.push({k:'锚点偏移',v:off.length+' 个',bad:off.length,items:off.slice(0,4)});
+    out.push({k:'标记重叠',v:ov.length+' 对',bad:ov.length,items:ov.slice(0,4)});
+
+    /* 面板重叠 */
+    const R=q=>{const e=document.querySelector(q);if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom};};
+    const hit=(A,B)=>A&&B&&A.l<B.r&&B.l<A.r&&A.t<B.b&&B.t<A.b;
+    let ui=0;
+    [['.legend','.console'],['.cards','.title'],['.legend','.title']].forEach(([a,b])=>{ if(hit(R(a),R(b))) ui++; });
+    out.push({k:'面板重叠',v:ui+' 处',bad:ui,items:[]});
+
+    /* 字号 */
+    let tiny=0;
+    document.querySelectorAll('body *').forEach(e=>{
+      const fs=parseFloat(getComputedStyle(e).fontSize);
+      if(fs>0&&fs<8&&e.textContent.trim()) tiny++;
+    });
+    out.push({k:'字号 <8px',v:tiny+' 处',bad:tiny,items:[]});
+
+    return {items:n,checks:out};
+  }
+
+  function showFullAudit(){
+    const r=runFullChecks();
+    const body=document.getElementById('auditBody');
+    const bad=r.checks.filter(c=>c.bad>0);
+    let html='<div class="sum">'+r.items+' 构件 · '+(bad.length?bad.length+' 项异常':'全部通过')+'</div>';
+    r.checks.forEach(c=>{
+      const ok=c.bad===0;
+      html+='<div class="row" data-ok="'+(ok?1:0)+'"><b>'+c.k+'</b>'+c.v
+           +(ok?'<i>✓</i>':'<i style="opacity:1">✕</i>')+'</div>';
+      if(!ok&&c.items&&c.items.length){
+        c.items.forEach(it=>{
+          html+='<div class="sub" data-x="'+it.c.x.toFixed(2)+'" data-y="'+it.c.y.toFixed(2)+'" data-z="'+it.c.z.toFixed(2)+'">'
+               +'↳ '+it.t+'</div>';
+        });
+      }
+    });
+    body.innerHTML=html;
+    body.querySelectorAll('.sub').forEach(el=>{
+      el.onclick=()=>{
+        const p=new THREE.Vector3(+el.dataset.x,+el.dataset.y,+el.dataset.z);
+        const dir=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+        tweenTarget(p.clone(),p.clone().addScaledVector(dir,16));
+      };
+    });
+  }
+
+  let auditMode='topo';
+  function showAudit(){
+    if(auditMode==='all'){ document.getElementById('audit').classList.add('on'); showFullAudit(); return; }
+    const comps=runAudit();
+    const body=document.getElementById('auditBody');
+    const panel=document.getElementById('audit');
+    panel.classList.add('on');
+    let html='<div class="sum">'+comps.reduce((s,c)=>s+c.n,0)+' 构件 · '+comps.length+' 个连通块</div>';
+    if(comps.length===1){
+      html+='<div class="ok">全部连通，无孤立构件。</div>';
+    }else{
+      html+='<div style="opacity:.7">以下为与主体不连通的构件组，点击可定位：</div>';
+      comps.slice(1,9).forEach((c,i)=>{
+        html+='<div class="row" data-i="'+(i+1)+'"><b>#'+(i+2)+'</b>'+c.n+' 件<i>'
+             +c.c.x.toFixed(1)+','+c.c.y.toFixed(1)+','+c.c.z.toFixed(1)+'</i></div>';
+      });
+      body.onclick=null;
+      setTimeout(()=>{
+        body.querySelectorAll('.row').forEach(row=>{
+          row.onclick=()=>{
+            const c=comps[+row.dataset.i];
+            const dir=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+            const dist=Math.max(14,c.size.length()*2.2);
+            tweenTarget(c.c.clone(), c.c.clone().addScaledVector(dir,dist));
+          };
+        });
+      },0);
+    }
+    body.innerHTML=html;
+  }
+
+  /* ================= 合并描边线：减少绘制调用 ================= */
+  function mergeEdgesIn(group){
+    if(!group) return 0;
+    group.updateMatrixWorld(true);
+    const lines=[];
+    group.traverse(o=>{ if(o.isLineSegments) lines.push(o); });
+    if(lines.length<2) return 0;
+    const inv=new THREE.Matrix4().copy(group.matrixWorld).invert();
+    const pos=[];
+    const m=new THREE.Matrix4();
+    const v=new THREE.Vector3();
+    lines.forEach(ln=>{
+      ln.updateMatrixWorld(true);
+      m.multiplyMatrices(inv,ln.matrixWorld);
+      const arr=ln.geometry.attributes.position.array;
+      for(let i=0;i<arr.length;i+=3){
+        v.set(arr[i],arr[i+1],arr[i+2]).applyMatrix4(m);
+        pos.push(v.x,v.y,v.z);
+      }
+    });
+    lines.forEach(ln=>{ if(ln.parent) ln.parent.remove(ln); ln.geometry.dispose(); });
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    const merged=new THREE.LineSegments(g,lineMat);
+    merged.frustumCulled=false;
+    group.add(merged);
+    return lines.length;
+  }
+
+  /* ================= 图例 ================= */
+  function bindLegendToggle(){
+    const box=document.getElementById('legend');
+    box.classList.add('collapsed');
+    document.getElementById('legendHead').addEventListener('click',function(){
+      const c=box.classList.toggle('collapsed');
+      document.getElementById('legendCaret').textContent=c?'▸':'▾';
+    });
+  }
+
+  function buildLegend(){
+    const ul=document.getElementById('legendList');
+    MARKERS.forEach((m,i)=>{
+      const li=document.createElement('li');
+      li.innerHTML='<b>'+m.n+'</b><span>'+m.name+'</span>';
+      li.addEventListener('mouseenter',()=>{ if(markers[i]) markers[i].scale.multiplyScalar(1.18); });
+      li.addEventListener('mouseleave',()=>{ if(markers[i]) markers[i].scale.multiplyScalar(1/1.18); });
+      li.addEventListener('click',()=>{
+        const p=m.pos;
+        const dir=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+        const to=new THREE.Vector3(p[0],p[1],p[2]);
+        tweenTarget(to,dir.multiplyScalar(24).add(to));
+      });
+      ul.appendChild(li);
+    });
+  }
+
+  /* ================= 四张解剖插图 ================= */
+  const SVGNS='http://www.w3.org/2000/svg';
+  function sv(tag,attrs,parent){
+    const e=document.createElementNS(SVGNS,tag);
+    for(const k in attrs) e.setAttribute(k,attrs[k]);
+    if(parent) parent.appendChild(e);
+    return e;
+  }
+  function hatchDefs(root,id){
+    const defs=sv('defs',{},root);
+    const pat=sv('pattern',{id:id,width:3.2,height:3.2,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},defs);
+    sv('line',{x1:0,y1:0,x2:0,y2:3.2,stroke:'#151410','stroke-width':.7},pat);
+  }
+
+  const CARD_DEFS=[
+    {k:'膜受体',unit:'占据',axis:'pharm',si:0,
+     draw(root){
+       /* 脂双层：两排头基 + 疏水尾 */
+       for(let x=9;x<=149;x+=6.5){
+         sv('circle',{cx:x,cy:34,r:1.9,fill:'#e8e2d2',stroke:'#151410','stroke-width':.45},root);
+         sv('circle',{cx:x,cy:58,r:1.9,fill:'#e8e2d2',stroke:'#151410','stroke-width':.45},root);
+         sv('line',{x1:x-.9,y1:36,x2:x-.9,y2:46,stroke:'#151410','stroke-width':.4,opacity:.45},root);
+         sv('line',{x1:x+.9,y1:56,x2:x+.9,y2:46,stroke:'#151410','stroke-width':.4,opacity:.45},root);
+       }
+       /* 四条受体 */
+       [24,60,96,132].forEach(x=>{
+         sv('rect',{x:x-2.4,y:28,width:4.8,height:38,rx:1,fill:'#f7f4ea',stroke:'#151410','stroke-width':.9},root);
+         const c=sv('circle',{cx:x,cy:24,r:3.4,fill:'none',stroke:'#151410','stroke-width':.9},root);
+         c.dataset.rc='1';
+         const lg=sv('circle',{cx:x,cy:17,r:2.2,fill:'#151410'},root);
+         lg.dataset.lg='1';
+       });
+     },
+     update(root,raw){
+       const rc=[...root.querySelectorAll('[data-rc]')];
+       const lg=[...root.querySelectorAll('[data-lg]')];
+       const k=Math.round(raw*rc.length);
+       rc.forEach((c,i)=>{ c.setAttribute('fill', i<k?'#151410':'none'); });
+       lg.forEach((c,i)=>{ c.setAttribute('opacity', i<k?1:0); });
+     }},
+
+    {k:'肺泡',unit:'通气',axis:'phys',si:3,
+     draw(root){
+       /* 细支气管与终末分支 */
+       sv('path',{d:'M6 43 L34 43',stroke:'#151410','stroke-width':7,fill:'none','stroke-linecap':'round',opacity:.14},root);
+       sv('path',{d:'M6 43 L34 43',stroke:'#151410','stroke-width':1.3,fill:'none'},root);
+       sv('path',{d:'M34 43 C44 43,46 34,54 30 M34 43 C44 43,46 52,54 56',stroke:'#151410','stroke-width':1.2,fill:'none'},root);
+       sv('path',{d:'M54 30 L66 26 M54 56 L66 60',stroke:'#151410','stroke-width':1.1,fill:'none'},root);
+       /* 三个肺泡囊：外轮廓 + 间隔 */
+       const sacs=[[82,22,15],[82,64,16],[120,42,13]];
+       sacs.forEach(([x,y,r])=>{
+         const g=sv('g',{transform:`translate(${x},${y})`},root);
+         g.dataset.sacG='1'; g.dataset.sx=x; g.dataset.sy=y; g.dataset.base=r;
+         sv('circle',{cx:0,cy:0,r:r,fill:'#f6f3ea',stroke:'#151410','stroke-width':1.1},g);
+         /* 间隔褶皱：从囊壁向内 */
+         for(let k=0;k<6;k++){
+           const a=(k/6)*Math.PI*2+0.3;
+           const x1=Math.cos(a)*r*.95, y1=Math.sin(a)*r*.95;
+           const x2=Math.cos(a-0.22)*r*.58, y2=Math.sin(a-0.22)*r*.58;
+           sv('path',{d:`M${x1.toFixed(1)} ${y1.toFixed(1)} Q${(x1*.55).toFixed(1)} ${(y1*.9).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+             fill:'none',stroke:'#151410','stroke-width':.7,opacity:.6},g);
+         }
+       });
+       /* 毛细血管环 */
+       sv('path',{d:'M70 10 C92 4,116 10,128 26 M70 76 C94 82,118 76,130 58',fill:'none',stroke:'#151410','stroke-width':.7,opacity:.35,'stroke-dasharray':'3 2.5'},root);
+       sv('path',{d:'M100 8 C110 16,112 26,106 34 M104 70 C112 62,114 52,108 46',fill:'none',stroke:'#151410','stroke-width':.6,opacity:.3},root);
+     },
+     update(root,raw){
+       const gs=[...root.querySelectorAll('[data-sacG]')];
+       const k=0.72+raw*0.5;
+       gs.forEach(g=>{
+         const s=(+g.dataset.base*k)/(+g.dataset.base);
+         g.setAttribute('transform',`translate(${g.dataset.sx},${g.dataset.sy}) scale(${s.toFixed(3)})`);
+       });
+     }},
+
+    {k:'组织切片',unit:'浸润',axis:'path',si:2,
+     draw(root){
+       hatchDefs(root,'hTis');
+       /* 血管 */
+       sv('path',{d:'M0 46 C26 38,52 54,80 46 C108 38,132 52,158 44',fill:'none',stroke:'#151410','stroke-width':.9,opacity:.5},root);
+       sv('path',{d:'M0 54 C26 46,52 62,80 54 C108 46,132 60,158 52',fill:'none',stroke:'#151410','stroke-width':.9,opacity:.5},root);
+       [[22,50],[58,50],[94,50],[130,48]].forEach(([x,y])=>{
+         sv('ellipse',{cx:x,cy:y,rx:4,ry:1.8,fill:'none',stroke:'#151410','stroke-width':.6,opacity:.6},root);
+       });
+       /* 不规则细胞（多边形轮廓 + 细胞核） */
+       const cells=[[18,20,10.5],[42,15,9.5],[64,22,11],[88,15,9],[110,22,10.5],[134,17,9],
+                    [14,72,9.5],[38,78,10.5],[62,70,9],[86,76,10.5],[110,70,9.5],[136,74,9.5]];
+       cells.forEach(([x,y,r],idx)=>{
+         const n=7, jit=[.98,.72,.9,.78,1,.7,.88];
+         let d='';
+         for(let i=0;i<n;i++){
+           const a=i/n*Math.PI*2+(idx%3)*.12;
+           const rr=r*jit[(i+idx)%n];
+           const px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr*.88;
+           d+=(i?'L':'M')+px.toFixed(1)+' '+py.toFixed(1);
+         }
+         const c=sv('path',{d:d+'Z',fill:'#f3f0e6',stroke:'#151410','stroke-width':.85,'stroke-linejoin':'round'},root);
+         c.dataset.cell='1';
+         sv('ellipse',{cx:x+r*.12,cy:y-r*.08,rx:2.6,ry:2.1,fill:'#151410',opacity:.75},root);
+         sv('circle',{cx:x+r*.12,cy:y-r*.08,r:3.4,fill:'none',stroke:'#151410','stroke-width':.4,opacity:.45},root);
+       });
+     },
+     update(root,raw){
+       const cells=[...root.querySelectorAll('[data-cell]')];
+       const k=Math.round(raw*cells.length);
+       cells.forEach((c,i)=>{ c.setAttribute('fill', i<k?'url(#hTis)':'#f3f0e6'); });
+     }},
+
+    {k:'脑切面',unit:'病灶',axis:'path',si:3,
+     draw(root){
+       hatchDefs(root,'hBrn');
+       /* 大脑矢状轮廓（额叶在左，枕叶在右） */
+       sv('path',{
+         d:'M24 44 C24 29,40 20,58 18 C78 15,98 18,113 25 C128 32,138 41,136 51 C134 60,124 64,110 64 C96 64,80 60,64 58 C46 56,32 52,24 44 Z',
+         fill:'#f6f3ea',stroke:'#151410','stroke-width':1.1},root);
+       /* 小脑 */
+       sv('path',{d:'M100 62 C104 52,120 50,128 57 C134 62,130 70,120 71 C110 72,101 68,100 62 Z',
+         fill:'#f6f3ea',stroke:'#151410','stroke-width':.9},root);
+       for(let k=0;k<3;k++){
+         sv('path',{d:`M102 ${60+k*3.2} C110 ${58+k*3.2},122 ${58+k*3.2},128 ${60+k*3.2}`,
+           fill:'none',stroke:'#151410','stroke-width':.5,opacity:.5},root);
+       }
+       /* 脑干：脑桥 + 延髓 + 颈髓 */
+       sv('path',{d:'M92 62 C88 66,88 70,92 72 L96 72 C100 70,102 66,100 62 Z',
+         fill:'#f6f3ea',stroke:'#151410','stroke-width':.85},root);            /* 脑桥 */
+       sv('path',{d:'M92 72 L96 72 L97 84 L93 84 Z',
+         fill:'#f6f3ea',stroke:'#151410','stroke-width':.8},root);             /* 延髓 */
+       sv('path',{d:'M93 84 L97 84 L97 88 L93 88 Z',
+         fill:'#f6f3ea',stroke:'#151410','stroke-width':.7},root);             /* 颈髓 */
+       sv('path',{d:'M92.6 76.5 L96.4 76.5 M92.8 79.6 L96.6 79.6',stroke:'#151410','stroke-width':.5,opacity:.55},root);
+       /* 脑沟 */
+       ['M34 40 C44 34,56 34,66 39','M52 28 C64 23,78 25,88 31','M76 46 C88 40,102 42,110 48',
+        'M38 48 C46 45,52 47,57 51','M64 55 C74 50,86 51,94 56'].forEach(d=>{
+         sv('path',{d:d,fill:'none',stroke:'#151410','stroke-width':.65,opacity:.5},root);
+       });
+       /* 病灶 */
+       const les=sv('ellipse',{cx:84,cy:40,rx:14,ry:7.5,fill:'url(#hBrn)',opacity:0},root);
+       les.dataset.les='1';
+       sv('ellipse',{cx:84,cy:40,rx:14,ry:7.5,fill:'none',stroke:'#151410','stroke-width':.55,'stroke-dasharray':'2 2',opacity:.5},root);
+     },
+     update(root,raw){
+       const l=root.querySelector('[data-les]');
+       if(l) l.setAttribute('opacity',(0.12+raw*0.8).toFixed(2));
+     }}
+  ];
+
+  function buildCards(){
+    const host=document.getElementById('cards');
+    CARD_DEFS.forEach(c=>{
+      const d=document.createElement('div');
+      d.className='card';
+      const h=document.createElement('div');
+      h.className='ch';
+      h.innerHTML='<span>'+c.k+'</span><i style="font-style:normal;font-size:8px;opacity:.5;margin-left:auto;margin-right:4px">'+c.unit+'</i><b>0%</b><em style="font-style:normal;font-family:var(--mono);font-size:8px;opacity:.45;margin-left:6px">▸</em>';
+      d.appendChild(h);
+      const svg=sv('svg',{viewBox:'0 0 158 86'});
+      c.draw(svg);
+      const cv=document.createElement('div');
+      cv.className='cv';
+      cv.appendChild(svg);
+      d.appendChild(cv);
+      h.addEventListener('click',()=>{
+        const willOpen=!d.classList.contains('open');
+        document.querySelectorAll('.card').forEach(x=>{ x.classList.remove('open'); const em=x.querySelector('.ch em'); if(em) em.textContent='▸'; });
+        if(willOpen){ d.classList.add('open'); h.querySelector('em').textContent='▾'; }
+      });
+      host.appendChild(d);
+      c.el=d; c.val=h.querySelector('b'); c.svg=svg;
+      d.addEventListener('mouseenter',()=>{ d.classList.add('hl'); });
+      d.addEventListener('mouseleave',()=>{ d.classList.remove('hl'); });
+    });
+  }
+
+  function updateCards(){
+    CARD_DEFS.forEach(c=>{
+      const raw=state.v[c.axis][c.si]/100;
+      c.val.textContent=Math.round(raw*100)+'%';
+      c.update(c.svg,raw);
+    });
+  }
+
+  /* ================= 部件详情卡 ================= */
+  const AXIS_NAME={phys:'生理',path:'病理',pharm:'药理'};
+  const SCALE_NAME=['分子','细胞','组织','器官'];
+  let cardData=null;
+
+  function openMarkerCard(d){
+    cardData=d;
+    const el=document.getElementById('mcard');
+    document.getElementById('mcNo').textContent=d.n;
+    document.getElementById('mcName').textContent=d.name;
+    document.getElementById('mcScale').textContent=SCALE_NAME[d.si]||'—';
+    document.getElementById('mcAxis').textContent=AXIS_NAME[d.axis]||'—';
+    document.getElementById('mcNote').textContent=d.note||'';
+    el.classList.add('on');
+    followCard();
+    updateCardValue();
+  }
+  function followCard(){
+    if(!cardData) return;
+    const el=document.getElementById('mcard');
+    const rect=renderer.domElement.getBoundingClientRect();
+    const v=new THREE.Vector3(cardData.pos[0],cardData.pos[1],cardData.pos[2]).project(camera);
+    if(v.z>1){ el.style.opacity='0'; return; }
+    el.style.opacity='1';
+    const x=rect.left+(v.x*.5+.5)*rect.width;
+    const y=rect.top+(-v.y*.5+.5)*rect.height;
+    positionCard(x,y);
+  }
+
+  function positionCard(x,y){
+    const el=document.getElementById('mcard');
+    const w=212,h=el.offsetHeight||120;
+    let L=x+18, T=y-16;
+    if(L+w>window.innerWidth-16) L=x-w-18;
+    if(T+h>window.innerHeight-16) T=window.innerHeight-h-16;
+    if(T<70) T=70;
+    el.style.left=L+'px'; el.style.top=T+'px';
+  }
+  function updateCardValue(){
+    if(!cardData) return;
+    const v=state.v[cardData.axis][cardData.si];
+    document.getElementById('mcBar').style.width=v+'%';
+    document.getElementById('mcVal').textContent=v+'%';
+  }
+  function closeMarkerCard(){
+    cardData=null;
+    document.getElementById('mcard').classList.remove('on');
+  }
+  document.getElementById('mcClose').addEventListener('click',function(e){ e.stopPropagation(); closeMarkerCard(); });
+  document.addEventListener('pointerdown',function(e){
+    const el=document.getElementById('mcard');
+    if(el.classList.contains('on') && !el.contains(e.target) && e.target.tagName!=='CANVAS') closeMarkerCard();
+  });
+
+  /* ================= 状态 ================= */
+  const AXES=[{k:'phys',n:'生理'},{k:'path',n:'病理'},{k:'pharm',n:'药理'}];
+  const SCALES=['分子','细胞','组织','器官'];
+  const DEF={phys:[46,58,40,62],path:[28,36,24,18],pharm:[62,50,44,34]};
+  const state={v:JSON.parse(JSON.stringify(DEF)),explode:0,spin:false};
+  const faderEls=[];
+  const avg=a=>a.reduce((s,v)=>s+v,0)/a.length/100;
+
+  function buildConsole(){
+    const cols=document.getElementById('cols');
+    AXES.forEach(ax=>{
+      const col=document.createElement('div'); col.className='col'; cols.appendChild(col);
+      const ch=document.createElement('div'); ch.className='ch'; ch.textContent=ax.n; col.appendChild(ch);
+      const box=document.createElement('div'); box.className='faders'; col.appendChild(box);
+      SCALES.forEach((sc,si)=>{
+        const f=document.createElement('div');
+        f.className='fader'; f.tabIndex=0; f.setAttribute('role','slider');
+        f.setAttribute('aria-label',ax.n+' · '+sc);
+        f.setAttribute('aria-valuemin','0'); f.setAttribute('aria-valuemax','100');
+        f.innerHTML='<div class="track"><div class="fill"></div><div class="knob"></div></div>';
+        box.appendChild(f);
+        bindFader(f,ax,si,sc);
+      });
+    });
+    const rowl=document.getElementById('rowl');
+    SCALES.forEach(s=>{const d=document.createElement('div'); d.textContent=s; rowl.appendChild(d);});
+  }
+
+  function bindFader(f,ax,si,sc){
+    const track=f.querySelector('.track'), knob=f.querySelector('.knob'), fill=f.querySelector('.fill');
+    const paint=()=>{
+      const v=state.v[ax.k][si];
+      knob.style.bottom=v+'%'; fill.style.height=v+'%';
+      f.setAttribute('aria-valuenow',v);
+      f.title=ax.n+' · '+sc+'  '+v;
+      if(f._active) showChip(ax.n+'·'+sc+' '+v);
+    };
+    const set=v=>{state.v[ax.k][si]=Math.max(0,Math.min(100,Math.round(v)));paint();};
+    f._paint=paint;
+    let drag=false;
+    f.addEventListener('pointerdown',e=>{
+      drag=true; f.setPointerCapture(e.pointerId);
+      const r=track.getBoundingClientRect();
+      set((1-(e.clientY-r.top)/r.height)*100); e.preventDefault();
+    });
+    f.addEventListener('pointermove',e=>{
+      if(!drag) return;
+      const r=track.getBoundingClientRect();
+      set((1-(e.clientY-r.top)/r.height)*100);
+    });
+    f.addEventListener('pointerup',()=>{drag=false;});
+    f.addEventListener('pointercancel',()=>{drag=false;});
+    f.addEventListener('keydown',e=>{
+      const cur=state.v[ax.k][si]; let v=null;
+      if(e.key==='ArrowUp') v=cur+2; else if(e.key==='ArrowDown') v=cur-2;
+      else if(e.key==='PageUp') v=cur+10; else if(e.key==='PageDown') v=cur-10;
+      else if(e.key==='Home') v=0; else if(e.key==='End') v=100;
+      if(v!==null){e.preventDefault();set(v);}
+    });
+    f.addEventListener('mouseenter',()=>{ f._active=true; showChip(ax.n+'·'+sc+' '+state.v[ax.k][si]); });
+    f.addEventListener('mouseleave',()=>{ f._active=false; restoreChip(); });
+    f.addEventListener('focus',()=>{ f._active=true; showChip(ax.n+'·'+sc+' '+state.v[ax.k][si]); });
+    f.addEventListener('blur',()=>{ f._active=false; restoreChip(); });
+    faderEls.push({paint}); paint();
+  }
+
+  function meters(){
+    const ph=avg(state.v.phys), pa=avg(state.v.path), pc=avg(state.v.pharm);
+    [['phys',ph],['path',pa],['pharm',pc]].forEach(([k,v])=>{
+      document.getElementById('bar-'+k).style.width=(v*100).toFixed(1)+'%';
+      document.getElementById('v-'+k).textContent=Math.round(v*100)+'%';
+    });
+    const d=pc-pa;
+    let s;
+    if(d>0.22) s='药理覆盖充分';
+    else if(d>0.06) s='药理略高于病理';
+    else if(d>-0.06) s='病理与药理持平';
+    else if(d>-0.24) s='病理负荷偏高';
+    else s='病理主导';
+    document.getElementById('stateText').textContent=s;
+    updateCardValue();
+    return {ph,pa,pc};
+  }
+
+  /* ================= 交互 ================= */
+  const controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.target.copy(TARGET);
+  controls.enableDamping=true;
+  controls.dampingFactor=0.075;
+  controls.enablePan=false;
+  controls.minPolarAngle=Math.PI*0.12;
+  controls.maxPolarAngle=Math.PI*0.47;
+  controls.minZoom=0.5;
+  controls.maxZoom=2.8;
+  controls.update();
+
+  const raycaster=new THREE.Raycaster();
+  const pointer=new THREE.Vector2(-10,-10);
+  const tip=document.getElementById('tip');
+  let hovered=null;
+
+  renderer.domElement.addEventListener('pointermove',e=>{
+    const r=renderer.domElement.getBoundingClientRect();
+    pointer.x=((e.clientX-r.left)/r.width)*2-1;
+    pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+    tip.style.left=e.clientX+'px';
+    tip.style.top=e.clientY+'px';
+  });
+  renderer.domElement.addEventListener('pointerleave',()=>{
+    pointer.set(-10,-10);
+    tip.classList.remove('on');
+  });
+
+  let downPt=null;
+  renderer.domElement.addEventListener('pointerdown',e=>{ downPt={x:e.clientX,y:e.clientY}; });
+  renderer.domElement.addEventListener('click',e=>{
+    if(downPt && Math.hypot(e.clientX-downPt.x, e.clientY-downPt.y)>4){ downPt=null; return; }
+    /* 点击时重新做一次拾取，避免依赖上一帧的 hover 状态 */
+    const r=renderer.domElement.getBoundingClientRect();
+    const ndc=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+    raycaster.setFromCamera(ndc,camera);
+    const hit=raycaster.intersectObjects(markers,false)[0];
+    if(!hit){ closeMarkerCard(); return; }
+    const d=hit.object.userData.data;
+    const p=d.pos;
+    const dir=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+    const to=new THREE.Vector3(p[0],p[1],p[2]);
+    tweenTarget(to,dir.multiplyScalar(26).add(to));
+    openMarkerCard(d);
+  });
+
+  let tween=null;
+  function tweenTarget(tgt,pos){
+    tween={fromT:controls.target.clone(),toT:tgt,
+           fromP:camera.position.clone(),toP:pos,t:0,dur:0.7};
+  }
+
+  /* 视图按钮 */
+  const views={
+    iso:{dir:[24,20,27],t:[12,3.4,9.2]},
+    front:{dir:[0,9,58],t:[12.5,3.5,9]},
+    top:{dir:[0,60,0.01],t:[12.5,2,9]}
+  };
+  function setView(k){
+    const v=views[k];
+    const t=new THREE.Vector3(v.t[0],v.t[1],v.t[2]);
+    const d=new THREE.Vector3(v.dir[0],v.dir[1],v.dir[2]).normalize().multiplyScalar(62);
+    tweenTarget(t,t.clone().add(d));
+    controls.target.copy(t); // 立即对齐目标，避免抖动
+    camera.position.copy(t).add(d);
+    controls.update();
+    tween=null;
+  }
+
+  document.querySelectorAll('.tools button').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const act=btn.dataset.act;
+      if(act!=='spin'&&act!=='audit'&&state.spin){
+        state.spin=false;
+        document.querySelector("button[data-act='spin']").classList.remove('on');
+      }
+      if(act==='audit'){ showAudit(); return; }
+      if(act==='spin'){ state.spin=!state.spin; btn.classList.toggle('on',state.spin); return; }
+      document.querySelectorAll('.tools button').forEach(b=>{if(b.dataset.act!=='spin')b.classList.remove('on');});
+      btn.classList.add('on');
+      setView(act);
+    });
+  });
+
+  /* 分层滑杆 */
+  const exInput=document.getElementById('explode');
+  let topoTimer=0;
+  let chipWarn='';
+  function showChip(txt){
+    const el=document.getElementById('topo');
+    el.textContent=txt;
+    el.classList.remove('warn');
+  }
+  function restoreChip(){
+    const el=document.getElementById('topo');
+    if(chipWarn){ el.textContent='拓扑 ✕ '+chipWarn; el.classList.add('warn'); }
+    else { el.textContent='LIVE'; el.classList.remove('warn'); }
+  }
+
+  function refreshTopo(){
+    const el0=document.getElementById('topo');
+    if(state.explode>0.02){
+      el0.textContent='拓扑 — 展开中';
+      el0.style.opacity='.45'; el0.style.textDecoration='none'; el0.style.cursor='default';
+      el0.onclick=null;
+      return [{n:0}];
+    }
+    const comps=runAudit();
+    const el=document.getElementById('topo');
+    if(comps.length===1){
+      chipWarn='';
+      el.textContent='LIVE';
+      el.classList.remove('warn');
+      el.onclick=null;
+    }else{
+      chipWarn=String(comps.length);
+      el.textContent='拓扑 ✕ '+comps.length;
+      el.classList.add('warn');
+      el.onclick=showAudit;
+    }
+    return comps;
+  }
+  exInput.addEventListener('input',()=>{
+    state.explode=Number(exInput.value)/100;
+    document.getElementById('exVal').textContent=state.explode.toFixed(2);
+    clearTimeout(topoTimer);
+    topoTimer=setTimeout(refreshTopo,450);
+  });
+
+  /* ================= 渲染循环 ================= */
+  const clock=new THREE.Clock();
+  let flowOffset=0;
+
+  function resize(){
+    const w=Math.max(1,viewEl.clientWidth), h=Math.max(1,viewEl.clientHeight);
+    aspect=w/h;
+    renderer.setSize(w,h);
+    camera.left=-VIEW*aspect/2; camera.right=VIEW*aspect/2;
+    camera.top=VIEW/2; camera.bottom=-VIEW/2;
+    camera.updateProjectionMatrix();
+  }
+  let rz=0;
+  function onResize(){
+    resize();
+    clearTimeout(rz);
+    rz=setTimeout(()=>{ if(typeof fitView==='function') fitView(); },160);
+  }
+  addEventListener('resize',onResize);
+  if(window.ResizeObserver){ new ResizeObserver(onResize).observe(viewEl); }
+  resize();
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt=Math.min(clock.getDelta(),0.05);
+    const {ph,pa,pc}=meters();
+
+    /* 层间分离 */
+    const e=state.explode;
+    upper.position.y=e*1.5;
+    flakes.forEach((f,i)=>{
+      f.mesh.position.y=-1.15 - i*0.66 - e*i*0.9;
+      f.mesh.position.x=13.6;
+      f.mesh.position.z=16.6 - (i-2.5)*0.04;
+      f.mesh.rotation.y=0;
+    });
+
+    /* 病理覆盖 */
+    hatchOverlay.forEach(m=>{m.opacity=pa*0.55;});
+
+    /* 药理流动 */
+    const now=performance.now()/1000;
+    const spd=0.05+pc*0.22;
+    PIPES.forEach((pp,pi)=>{
+      pp.pellets.forEach((m,i)=>{
+        let t=(now*spd + pi*0.17 + i/pp.pellets.length)%1;
+        const pos=pp.curve.getPointAt(t);
+        m.position.copy(pos);
+        m.visible=pc>0.02;
+      });
+    });
+
+    if(cardData) followCard();
+
+    /* 导向杆随展开伸缩 */
+    RODS.forEach(r=>{
+      const len=4.9+e*4.3;
+      r.m.scale.y=len;
+      r.m.position.y=r.top-len/2;
+    });
+
+    /* 液位随生理 */
+    const liqLvl=0.35+ph*0.55;
+    LIQUIDS.forEach(l=>{
+      l.mesh.scale.y=liqLvl;
+      l.mesh.position.y=l.base+l.h*liqLvl/2;
+    });
+
+    /* 标记恒定屏幕尺寸 */
+    markers.forEach(m=>{
+      const s=(m===hovered?2.05:1.5)/camera.zoom*0.95;
+      m.scale.setScalar(s);
+    });
+
+    if(!window.__cardTick||performance.now()-window.__cardTick>160){
+      window.__cardTick=performance.now();
+      updateCards();
+    }
+
+    /* 标记悬停 */
+    raycaster.setFromCamera(pointer,camera);
+    const hits=raycaster.intersectObjects(markers,false);
+    const next=hits.length?hits[0].object:null;
+    if(next!==hovered){
+      hovered=next;
+      document.body.style.cursor=next?'pointer':'default';
+      if(next){
+        document.getElementById('tipK').textContent=next.userData.data.n;
+        document.getElementById('tipV').textContent=next.userData.data.name;
+        tip.classList.add('on');
+      }else{
+        tip.classList.remove('on');
+      }
+    }
+    markers.forEach(m=>{
+      const target=(m===hovered)?2.05:1.5;
+      m.scale.x+= (target-m.scale.x)*0.2;
+      m.scale.y= m.scale.x;
+    });
+
+    /* 相机过渡 */
+    if(tween){
+      tween.t+=dt;
+      const k=Math.min(1,tween.t/tween.dur);
+      const s=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+      controls.target.lerpVectors(tween.fromT,tween.toT,s);
+      camera.position.lerpVectors(tween.fromP,tween.toP,s);
+      if(k>=1) tween=null;
+    }
+
+    if(state.spin){
+      const a=dt*0.12;
+      const off=new THREE.Vector3().subVectors(camera.position,controls.target);
+      off.applyAxisAngle(new THREE.Vector3(0,1,0),a);
+      camera.position.copy(controls.target).add(off);
+    }
+
+    controls.update();
+    renderer.render(scene,camera);
+  }
+
+  function fitView(){
+    const box=new THREE.Box3().setFromObject(world);
+    box.expandByObject(flakesG);
+    const c=box.getCenter(new THREE.Vector3());
+    TARGET.copy(c); controls.target.copy(c);
+    camera.updateMatrixWorld();
+    const inv=new THREE.Matrix4().copy(camera.matrixWorldInverse);
+    let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+    for(let i=0;i<8;i++){
+      const p=new THREE.Vector3(
+        i&1?box.max.x:box.min.x,
+        i&2?box.max.y:box.min.y,
+        i&4?box.max.z:box.min.z
+      ).applyMatrix4(inv);
+      minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x);
+      minY=Math.min(minY,p.y); maxY=Math.max(maxY,p.y);
+    }
+    /* 右侧插图栏占位：按视图实际宽度取景（堆叠布局时卡片隐藏，不占位） */
+    const viewW=Math.max(240,viewEl.clientWidth);
+    const viewH=Math.max(200,viewEl.clientHeight);
+    const cardsVisible=window.innerWidth>900;
+    const cardPx=cardsVisible?((window.innerWidth>1400?190:160)*1.06):0;
+    const aspectEff=Math.max(0.35,(viewW-cardPx)/viewH);
+    const z=Math.min((VIEW*aspectEff)/(maxX-minX),(VIEW)/(maxY-minY))*1.0;
+    camera.zoom=Math.max(0.55,Math.min(3.2,z));
+    camera.updateProjectionMatrix();
+    const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0).normalize();
+    const visW=(VIEW*aspect)/camera.zoom;
+    const shift=right.clone().multiplyScalar(visW*(cardPx/viewW)*0.5);
+    camera.position.add(shift); controls.target.add(shift);
+    const dir=new THREE.Vector3().subVectors(camera.position,controls.target).normalize();
+    camera.position.copy(c).addScaledVector(dir,64);
+    controls.update();
+  }
+
+  buildGround();
+  buildApparatus();
+  buildFlakes();
+  buildMarkers();
+  capLooseEnds();
+  /* 合并静态描边，降低绘制调用 */
+  let mergedCount=0;
+  mergedCount+=mergeEdgesIn(world);
+  mergedCount+=mergeEdgesIn(upper);
+  if(PLANT) mergedCount+=mergeEdgesIn(PLANT);
+  mergedCount+=mergeEdgesIn(flakesG);
+
+  /* 只有大件投影，小螺栓/卡箍不参与阴影 pass，降低绘制调用 */
+  scene.traverse(function(o){
+    if(!o.isMesh) return;
+    const b=new THREE.Box3().setFromObject(o);
+    const sz=b.getSize(new THREE.Vector3());
+    o.castShadow=(sz.x*sz.y*sz.z)>0.02;
+    o.receiveShadow=true;
+  });
+  /* WebGL 上下文丢失/恢复 */
+  canvas.addEventListener('webglcontextlost',function(e){
+    e.preventDefault();
+    document.getElementById('ctxlost').classList.add('on');
+  },false);
+  canvas.addEventListener('webglcontextrestored',function(){
+    document.getElementById('ctxlost').classList.remove('on');
+    location.reload();
+  },false);
+  document.getElementById('ctxReload').addEventListener('click',function(){ location.reload(); });
+
+  window.__dbg={scene:scene,THREE:THREE,camera:camera,controls:controls,world:world,PIPES:PIPES,markers:markers,flakes:flakes,renderer:renderer};
+  buildConsole();
+  bindLegendToggle();
+  buildLegend();
+  buildCards();
+  meters();
+  updateCards();
+  fitView();
+
+  /* 自检面板：关闭与标签切换 */
+  document.getElementById('auditClose').addEventListener('click',function(){
+    document.getElementById('audit').classList.remove('on');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.audit .tabs button'),function(b){
+    b.addEventListener('click',function(){
+      auditMode=b.dataset.m;
+      Array.prototype.forEach.call(document.querySelectorAll('.audit .tabs button'),function(x){
+        x.classList.toggle('on',x===b);
+      });
+      showAudit();
+    });
+  });
+
+  /* 构建完成后自动做一次拓扑自检 */
+  setTimeout(function(){
+    try{
+      const comps=refreshTopo();
+      if(comps.length>1) document.getElementById('stateText').textContent='警告：存在 '+comps.length+' 个分离构件组';
+    }catch(e){ /* 自检失败不阻塞渲染 */ }
+  },600);
+
+  /* 首次引导：8 秒或首次交互后淡出 */
+  (function(){
+    const hint=document.querySelector('.hint');
+    if(!hint) return;
+    let t=setTimeout(()=>hint.classList.add('fade'),8000);
+    const kill=()=>{ clearTimeout(t); hint.classList.add('fade'); };
+    renderer.domElement.addEventListener('pointerdown',kill,{once:true});
+    window.addEventListener('keydown',kill,{once:true});
+  })();
+
+  animate();
+})();
+</script>
+</body>
+</html>

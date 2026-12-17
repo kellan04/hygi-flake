@@ -1,0 +1,4 @@
+archive/
+*.png
+!preview.png
+.DS_Store
